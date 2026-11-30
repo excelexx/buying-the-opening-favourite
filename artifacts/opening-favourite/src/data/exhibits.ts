@@ -42,7 +42,40 @@ export type ScenarioExhibits = {
     top_date: string; top_date_net: number; top_date_share: number; net_without_top_date: number; largest_position_sd: number;
   };
   equity: { series: [number, number, number][]; peak_deployed: number; peak_day: number };
+  /** Return, risk and capital use on settled profit, from the first buying window to the cutoff. */
+  performance: {
+    start: string; end: string; years: number; total_return: number; cagr: number;
+    months: number; month_labels: string[]; monthly_returns: number[]; months_up: number; months_down: number;
+    monthly_mean: number; monthly_sd: number; volatility: number; sharpe: number; best_month: number; worst_month: number;
+    max_drawdown: number; drawdown_peak: string; drawdown_trough: string; lowest_equity: number;
+    /** Equity after each voting date with purchases: [date, dollars]. Profit is booked on the voting date. */
+    curve: [string, number][];
+    positions: number; settled: number; won: number; lost: number; hit_rate: number;
+    average_win: number; average_loss: number; payoff_ratio: number;
+    gross_gains: number; gross_losses: number; profit_factor: number; expectancy: number;
+    average_in_use: number; utilization: number; peak_in_use: number; days: number; days_in_use: number;
+    return_on_capital_in_use: number;
+  };
+  /** The account against a passive favourite index, per voting date, and each fill split at the opening ask. */
+  factor: {
+    regression: Fit & { se_alpha: number; se_beta: number; t_alpha: number; t_beta: number };
+    weighted: Fit;
+    points: { date: string; index: number; strategy: number; cost: number; contracts: number }[];
+    index: { net: number; cost: number; contracts: number; margin: number; per_share: number };
+    selection: number; execution: number; arrival_cost: number; improvement_per_share: number;
+  };
+  /** Other portfolios on the same universe: the mirror rule, and one share of each side at the open. */
+  benchmarks: {
+    mirror: { net: number; cost: number; shares: number; filled: number; margin: number; win_rate: number; avg_cost: number };
+    open: {
+      favourite: Passive; longshot: Passive;
+      both: { net: number; cost: number; contracts: number; margin: number; avg_spread: number; mean_return: number };
+    };
+    excess_over_market: number; excess_over_index: number; excess_over_mirror: number;
+  };
 };
+export type Fit = { n: number; alpha: number; beta: number; r2: number };
+export type Passive = { net: number; cost: number; contracts: number; wins: number; margin: number; avg_cost: number; win_rate: number; mean_return: number };
 
 export type Exhibits = {
   cutoff: string;

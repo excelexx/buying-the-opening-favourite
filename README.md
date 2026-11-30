@@ -30,7 +30,7 @@ The report reconciles cash, acquisition costs and redemptions, checks every full
 
 ## The presentation
 
-The web presentation lives in [artifacts/opening-favourite](artifacts/opening-favourite). It keeps the nine chapters of the slide deck with their wording unchanged, and adds eight chapters that set out the math: why the favourite, the value of one share, the account identity, how one account is shared between markets, where the profit came from, what correlation does to the evidence, how sure we can be, and the limits.
+The web presentation lives in [artifacts/opening-favourite](artifacts/opening-favourite). It keeps the nine chapters of the slide deck with their wording unchanged, and adds eleven chapters that set out the model: why the favourite, a performance summary, the benchmarks, the expected value of one share, the account identity, how one account is shared between markets, where the profit came from, alpha and beta, what correlation does to the evidence, how significant the edge is, and the risks and limits.
 
 ```sh
 pnpm install
@@ -59,8 +59,13 @@ The first command requests the records, checks every digest and keeps the verifi
 | Same-night correlation | The intraclass correlation of standardized surprises `(W − p) ÷ √(p(1−p))` within a voting date, from a one-way analysis of variance for groups of unequal size, compared with 4,000 shuffles of the dates. |
 | Risk model | Each position is one bet of `h` shares at average price `p`. `Var = Σ σᵢ² + ρ · Σ over nights Σ over pairs σᵢσⱼ`, with `σᵢ = hᵢ·√(pᵢ(1−pᵢ))`. A fair market expects a loss equal to fees and extra costs. |
 | Resampled dates | 20,000 bootstrap accounts that draw the 52 voting dates whole, with replacement. |
+| Performance | Equity with each contract's profit booked on its voting date. Compound annual growth from the first buying window to the cutoff, the Sharpe ratio of monthly returns with cash earning nothing, the maximum drawdown, hit rate, profit factor, and the average cash held in positions. |
+| Benchmarks | One share of every settled contract at its opening quote, on the favoured side, on the other side, and on both. Both sides always pay $1, so that portfolio loses the spread and fees with certainty. The mirror rule replays the whole strategy on the side opposite the favourite, through the same account and fill model. |
+| Alpha and beta | Per voting date, the account's return on dollars spent regressed on the return of the favoured side bought at the opening ask. Separately, every fill is split exactly into its result at the opening ask and its price improvement. |
 
 Under normal execution, opening favourites were priced at 85.8% on average and won 89.5% of the time across 514 settled contracts. The account kept 3.43¢ on an average share costing 77.98¢, and spent its $1,000 6.86 times over. Shares bought below the opening midpoint made $413.80 and shares bought at or above it lost $112.25. The estimated same-night correlation of surprises is 0.02, while shuffled dates give estimates from −0.06 to 0.10, so it cannot be told apart from zero. The profit sits 1.18 standard deviations above a fair market at zero correlation and 1.01 at the estimate, and 86% of resampled accounts end above zero. This is evidence of an edge, not proof of one.
+
+The account returned 30.16% over 2.72 years, which is 10.2% a year compounded, with a Sharpe ratio of 0.91 and a maximum drawdown of 19.2% into June 2026. On average 9.2% of the account was in positions. Per dollar staked the rule made 4.4%, while buying both sides of every contract at the open lost 4.4% and the mirror rule on the longshot side lost $542.18 of the same $1,000. Against the favoured side bought at the opening ask, beta is 1.34 with a standard error of 0.18, and alpha is 2.7% per voting date with a standard error of 4.2 points, which is not significant. In dollars, $94.95 of the profit is what the same shares earn at the opening ask and $206.60 is price improvement.
 
 ## Rerun the strategy from market events
 

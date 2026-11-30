@@ -12,10 +12,16 @@ import { SourcesFigure, type SourceView } from '@/figures/Sources';
 import { CorrelationFigure, zAt } from '@/figures/Correlation';
 import { DatesFigure, type DateView } from '@/figures/Dates';
 import { RobustnessFigure } from '@/figures/Robustness';
+import { EquityFigure } from '@/figures/Equity';
+import { BenchmarksFigure } from '@/figures/Benchmarks';
+import { FactorFigure } from '@/figures/Factor';
 
 const o = X.opening;
 const int = (v: number) => Math.round(v).toLocaleString('en-US');
 const f2 = (v: number) => v.toFixed(2).replace('-', '−');
+const signedPct = (v: number, d = 1) => `${v < 0 ? '−' : '+'}${Math.abs(v * 100).toFixed(d)}%`;
+const PAPER = 'https://www.ifo.de/en/cesifo/publications/2025/working-paper/makers-and-takers-economics-kalshi-prediction-market';
+const link = { textDecoration: 'underline', textUnderlineOffset: '.15em' } as const;
 
 /** Why the favourite: the market's own favourites are priced too low. */
 function Thesis({ ch }: { ch: Slide }) {
@@ -27,7 +33,7 @@ function Thesis({ ch }: { ch: Slide }) {
           If that were exactly right, no buying rule could win, and fees would make every rule lose.
         </Lead>
         <p className="body" style={{ marginTop: '.8rem' }}>
-          So we looked for a place where prices are reliably off. As each buying window opened, three days before the vote, we noted the favourite’s price, then waited to see who won.
+          So we ran a calibration test, looking for prices that are reliably off. As each buying window opened, three days before the vote, we noted the favourite’s price, then waited to see who won.
         </p>
         <Tiles items={[
           { k: 'Favourites were priced at', v: pct(o.mean_mid), d: `average of ${o.settled} contracts` },
@@ -39,8 +45,8 @@ function Thesis({ ch }: { ch: Slide }) {
           The gap sits in the strong favourites: above 70¢ every group won more often than it cost.
         </Takeaway>
         <Foot>
-          The same tilt, cheap contracts overpriced and expensive ones underpriced, is documented across over 300,000 Kalshi contracts
-          by <a href="https://www.ifo.de/en/cesifo/publications/2025/working-paper/makers-and-takers-economics-kalshi-prediction-market" target="_blank" rel="noreferrer" style={{ textDecoration: 'underline', textUnderlineOffset: '.15em' }}>Bürgi, Deng and Whelan (2025)</a>.
+          This is the favourite-longshot bias: cheap contracts overpriced, expensive ones underpriced. It is documented across over 300,000 Kalshi contracts
+          by <a href={PAPER} target="_blank" rel="noreferrer" style={link}>Bürgi, Deng and Whelan (2025)</a>.
           They find it weaker in politics, one reason we size the claim carefully later on.
         </Foot>
       </Copy>
@@ -61,20 +67,20 @@ function Share({ ch }: { ch: Slide }) {
   return (
     <>
       <Copy ch={ch}>
-        <Lead>Buy one share at price <Tex>p</Tex>. It pays $1 with probability <Tex>q</Tex> and nothing otherwise. Everything else is built from this.</Lead>
-        <Tex block>{String.raw`\mathbb{E}[\text{profit}] \;=\; q \;-\; p \;-\; \underbrace{0.07\,p\,(1-p)}_{\text{exchange fee}} \;-\; \underbrace{c}_{\text{extra cost}}`}</Tex>
-        <p className="body" style={{ marginTop: '.8rem' }}>Set that to zero and you get the win rate a share must beat:</p>
+        <Lead>Buy one share at price <Tex>p</Tex>. It pays $1 with probability <Tex>q</Tex> and nothing otherwise. Everything else is built from its expected value.</Lead>
+        <Tex block>{String.raw`\mathbb{E}[\text{profit}] \;=\; q \;-\; p \;-\; \underbrace{0.07\,p\,(1-p)}_{\text{taker fee}} \;-\; \underbrace{c}_{\text{slippage}}`}</Tex>
+        <p className="body" style={{ marginTop: '.8rem' }}>Set it to zero and you get the break-even win rate:</p>
         <Tex block>{String.raw`q^{*} \;=\; p + 0.07\,p\,(1-p) + c`}</Tex>
         <div className="eq eq-sm" data-testid="live-breakeven" style={{ marginTop: '.5rem', color: 'var(--ink-soft)' }}>
           <Tex>{String.raw`q^{*} = ${price.toFixed(2)} + 0.07(${price.toFixed(2)})(${(1 - price).toFixed(2)}) + ${c.toFixed(3)} = ${(need * 100).toFixed(2)}\%`}</Tex>
         </div>
         <dl className="where">
           <dt><Tex>p</Tex></dt><dd>price paid, in dollars</dd>
-          <dt><Tex>q</Tex></dt><dd>true chance the chosen side wins</dd>
-          <dt><Tex>c</Tex></dt><dd>modeled extra cost per share: 0.1¢ normal, 1.1¢ stressed</dd>
+          <dt><Tex>q</Tex></dt><dd>true chance the chosen side wins. The edge is <Tex>q - p</Tex></dd>
+          <dt><Tex>c</Tex></dt><dd>modeled slippage per share: 0.1¢ normal, 1.1¢ stressed</dd>
         </dl>
         <Takeaway>
-          The fee is a hump: {cents(fee(0.5), 2)} on a 50¢ coin flip, {cents(fee(0.95), 2)} at 95¢. Favourites are the cheapest contracts to trade.
+          The taker fee is a hump: {cents(fee(0.5), 2)} on a 50¢ coin flip, {cents(fee(0.95), 2)} at 95¢. Favourites are the cheapest contracts to trade.
           Above 70¢ the hurdle is at most {cents(fee(0.7) + c, 1)}, and the sample cleared the ask by {cents(Math.min(...gaps), 1)} to {cents(Math.max(...gaps), 1)}.
         </Takeaway>
         <Foot>
@@ -103,8 +109,8 @@ function Identity({ ch }: { ch: Slide }) {
           <dt><Tex>{String.raw`\bar{w}`}</Tex></dt><dd>share of those that won, which is the average payout per share</dd>
           <dt><Tex>{String.raw`\bar{c}`}</Tex></dt><dd>average all-in cost per share: price, fees, extra cost</dd>
         </dl>
-        <p className="body" style={{ marginTop: '.9rem' }}>The same profit, as a return on the starting account:</p>
-        <Tex block small>{String.raw`\frac{\text{Profit}}{\$1{,}000} \;=\; \underbrace{\frac{\text{Profit}}{\text{Spent}}}_{${(id.margin * 100).toFixed(3)}\%} \times \underbrace{\frac{\text{Spent}}{\$1{,}000}}_{${id.turnover.toFixed(3)}} \;=\; ${id.return_pct.toFixed(2)}\%`}</Tex>
+        <p className="body" style={{ marginTop: '.9rem' }}>The same profit as a return on capital, split into margin and turnover:</p>
+        <Tex block small>{String.raw`\frac{\text{Profit}}{\$1{,}000} \;=\; \underbrace{\frac{\text{Profit}}{\text{Spent}}}_{\text{margin } ${(id.margin * 100).toFixed(3)}\%} \times \underbrace{\frac{\text{Spent}}{\$1{,}000}}_{\text{turnover } ${id.turnover.toFixed(3)}} \;=\; ${id.return_pct.toFixed(2)}\%`}</Tex>
         <Takeaway>
           The edge is thin: {cents(id.edge_per_share, 1)} on a {cents(id.avg_cost, 0)} share. The return is not, because settled cash goes
           straight back to work. The account was spent {id.turnover.toFixed(1)} times over.
@@ -121,7 +127,7 @@ function Capital({ ch }: { ch: Slide }) {
   return (
     <>
       <Copy ch={ch}>
-        <Lead>Every market draws on the same cash. On a big night hundreds of contracts ask for it at once, so the model has to say who gets what.</Lead>
+        <Lead>Every market draws on the same cash. On a big night hundreds of contracts ask for it at once, so the model needs an allocation rule.</Lead>
         <ol className="steps">
           <li><span>
             <b>Reserve.</b> Each request sets aside its worst-case bill per share, the limit price plus fee and extra cost:
@@ -132,7 +138,7 @@ function Capital({ ch }: { ch: Slide }) {
             <Tex block small>{String.raw`\varphi \;=\; \min\!\Big(1,\; \frac{\text{free cash}}{\sum_j q_j\,r_j}\Big), \qquad \tilde{q}_j = \lfloor \varphi\,q_j \rfloor`}</Tex>
           </span></li>
           <li><span>
-            <b>Fill.</b> A later trade of size <Tex>V</Tex> fills at most a slice <Tex>{String.raw`\kappa`}</Tex> of itself, 2.5% normal or 1% stressed, after a delay:
+            <b>Fill.</b> A later trade of size <Tex>V</Tex> fills at most a participation rate <Tex>{String.raw`\kappa`}</Tex> of it, 2.5% normal or 1% stressed, after a latency:
             <Tex block small>{String.raw`\text{fill} \;=\; \min\big(\text{remaining},\; \lfloor \kappa\,V \rfloor\big)`}</Tex>
           </span></li>
         </ol>
@@ -142,7 +148,7 @@ function Capital({ ch }: { ch: Slide }) {
           { k: 'Requests cut to zero for lack of cash', v: int(cap.rejected_requests) },
         ]} />
         <Foot>
-          Only {pct(NORMAL.identity.shares / cap.funded_shares, 1)} of the shares in funded orders ever filled, so liquidity was the usual limit.
+          Only {pct(NORMAL.identity.shares / cap.funded_shares, 1)} of the shares in funded orders ever filled: the limit was liquidity, not capital.
           Cash ran short only around the two general elections.
         </Foot>
       </Copy>
@@ -162,7 +168,7 @@ function Sources({ ch }: { ch: Slide }) {
       <Copy ch={ch}>
         <Lead>The rule never asks for a discount. It fixes the favoured side at the first quote, then keeps buying that side at whatever the ask becomes.</Lead>
         <p className="body" style={{ marginTop: '.8rem' }}>
-          Sorting the fills by price shows what that did. Shares bought below the opening midpoint made {usd(a.below.net)}.
+          A P&L attribution by entry price shows what that did. Shares bought below the opening midpoint made {usd(a.below.net)}.
           Shares bought at or above it lost {usd(Math.abs(a.at_or_above.net))}.
         </p>
         <Tiles items={[
@@ -210,7 +216,7 @@ function Correlation({ ch }: { ch: Slide }) {
           </p>
         )}
         <Takeaway>
-          At zero correlation the profit is {zAt(0).toFixed(2)} standard deviations above a fair market. At our estimate it is {zAt(o.same_night_corr).toFixed(2)},
+          At zero correlation the profit is {zAt(0).toFixed(2)} standard deviations above a fair market: a z-score of {zAt(0).toFixed(2)}. At our estimate it is {zAt(o.same_night_corr).toFixed(2)},
           and at 0.1 it is {zAt(0.1).toFixed(2)}. Promising, not proven.
         </Takeaway>
       </Copy>
@@ -234,12 +240,13 @@ function Confidence({ ch }: { ch: Slide }) {
           <li style={li}>{mark(true)}<span>All three years made money, under both execution settings.</span></li>
           <li style={li}>{mark(true)}<span>All eight full-period replays are positive, from {usd(Math.min(...nets), 0)} to {usd(Math.max(...nets), 0)}.</span></li>
           <li style={li}>{mark(true)}<span>{r.winning_dates} of {r.active_dates} voting dates with purchases made money.</span></li>
-          <li style={li}>{mark(true)}<span>Favourites beat their opening price by {(o.gap_mid.mean * 100).toFixed(1)} points: about {(o.gap_mid.mean / o.gap_mid.se_iid).toFixed(0)} standard errors if contracts are independent, and still positive in {pct(o.gap_mid.boot_share_positive, 0)} of redraws of the voting dates.</span></li>
+          <li style={li}>{mark(true)}<span>Favourites beat their opening price by {(o.gap_mid.mean * 100).toFixed(1)} points: about {(o.gap_mid.mean / o.gap_mid.se_iid).toFixed(0)} standard errors if contracts are independent, and still positive in {pct(o.gap_mid.boot_share_positive, 0)} of bootstrap redraws of whole voting dates.</span></li>
           <li style={li}>{mark(false)}<span>One night, {longDate(r.top_date)}, is {pct(r.top_date_share, 0)} of the profit. Without it the account made {usd(r.net_without_top_date)}.</span></li>
           <li style={li}>{mark(false)}<span>Redraw the voting dates and {pct(1 - r.boot_share_positive, 0)} of accounts lose money.</span></li>
+          <li style={li}>{mark(false)}<span>The ride was rough: a {pct(Math.abs(NORMAL.performance.max_drawdown))} drawdown into June 2026, and the payoff is negatively skewed, with losses about {Math.round(1 / NORMAL.performance.payoff_ratio)} times the size of wins.</span></li>
           <li style={li}>{mark(false)}<span>After the spread, fees and costs, one share of every favourite at its opening ask kept {cents(o.net_per_share.mean, 1)}, with a standard error of {cents(o.net_per_share.se_iid, 1)}.</span></li>
         </ul>
-        <Takeaway>This is evidence of an edge, not proof of one. Voting dates after the cutoff are the real test.</Takeaway>
+        <Takeaway>This is evidence of an edge, not proof of one. The real test is out of sample: voting dates after the cutoff.</Takeaway>
       </Copy>
       <Plate ch={ch}><DatesFigure view={view} onView={setView} /></Plate>
     </>
@@ -254,19 +261,125 @@ function Limits({ ch }: { ch: Slide }) {
       <Copy ch={ch}>
         <Lead>The replay establishes one narrow thing: these fixed rules, on this fixed data, give these numbers. Four things sit outside it.</Lead>
         <ol className="steps">
-          <li><span><b>Hindsight.</b> The roster and the parameters were settled after the outcomes were known.</span></li>
-          <li><span><b>Fills.</b> A fill here is a slice of a recorded trade. It does not show our place in the queue, or what our order would have done to the price.</span></li>
+          <li><span><b>In sample.</b> The roster and the parameters were settled after the outcomes were known, so nothing here is out of sample.</span></li>
+          <li><span><b>Execution.</b> A fill here is a slice of a recorded trade. It does not model our queue position or our market impact.</span></li>
           <li><span><b>Concentration.</b> Two general-election nights hold {o.largest_nights[0]! + o.largest_nights[1]!} of the {o.settled} priced contracts and most of the profit.</span></li>
           <li><span>
-            <b>Lock-up.</b> Cash is stuck until settlement. Half of contracts paid out by the day after the vote,
+            <b>Capital lock-up.</b> Cash is stuck until settlement. Half of contracts paid out by the day after the vote,
             but the 2024 presidential contracts took {pres ? Math.round(pres.median_days) : 63} days.
           </span></li>
         </ol>
         <Takeaway>
-          Next: run it forward on dates after the cutoff, rest bids instead of paying the ask, require the discount, and weight toward favourites above 70¢.
+          Next: an out-of-sample run on dates after the cutoff, resting limit orders instead of paying the ask, requiring the discount, and overweighting favourites above 70¢.
         </Takeaway>
       </Copy>
       <Plate ch={ch}><RobustnessFigure /></Plate>
+    </>
+  );
+}
+
+/** The return as a quant reads it: annualized, risk adjusted, and per dollar actually deployed. */
+function Performance({ ch }: { ch: Slide }) {
+  const [scenario, setScenario] = useState<Scenario>('normal');
+  const id = X.scenarios[scenario].identity;
+  const p = X.scenarios[scenario].performance;
+  const s = STRESSED.performance;
+  const breakEven = -p.average_loss / (p.average_win - p.average_loss);
+  return (
+    <>
+      <Copy ch={ch}>
+        <Lead>
+          $1,000 became <b>{usd(1000 + id.net)}</b>. That is <b>{pct(p.total_return, 2)}</b> in {p.years.toFixed(1)} years, or <b>{pct(p.cagr)} a year</b> compounded,
+          with on average only {pct(p.utilization, 0)} of the account in positions.
+        </Lead>
+        <Tiles items={[
+          { k: 'Total return', v: signedPct(p.total_return, 2), d: `${usd(id.net)} on $1,000` },
+          { k: 'Annualized, CAGR', v: signedPct(p.cagr), d: `over ${p.years.toFixed(2)} years` },
+          { k: 'Sharpe ratio', v: p.sharpe.toFixed(2), d: `${pct(p.volatility)} annual volatility` },
+          { k: 'Maximum drawdown', v: `−${pct(Math.abs(p.max_drawdown))}`, d: `into ${longDate(p.drawdown_trough)}` },
+          { k: 'Hit rate', v: pct(p.hit_rate), d: `${p.won} of ${p.settled} positions` },
+          { k: 'Profit factor', v: p.profit_factor.toFixed(2), d: 'gross gains ÷ gross losses' },
+          { k: 'Capital in use', v: pct(p.utilization), d: `on average; peak ${usd(p.peak_in_use, 0)}` },
+          { k: 'ROCE', v: `${Math.round(p.return_on_capital_in_use * 100)}% a year`, d: 'profit ÷ average capital in positions' },
+        ]} />
+        <Tex block small>{String.raw`\text{CAGR} = (1+R)^{1/T} - 1, \qquad \text{Sharpe} = \frac{\bar{r}_m}{s_m}\,\sqrt{12}`}</Tex>
+        <Takeaway>
+          A thin edge, turned over fast, with most of the account idle on most days. Under stressed execution the rule still returns {pct(s.total_return, 2)}, or {pct(s.cagr)} a year.
+        </Takeaway>
+        <Foot>
+          <Tex>R</Tex> is the total return over <Tex>T</Tex> years. <Tex>{String.raw`\bar{r}_m`}</Tex> and <Tex>s_m</Tex> are the mean and standard deviation of the {p.months} monthly returns, with profit booked on voting dates and idle cash earning nothing.
+          An average win of {usd(p.average_win)} against an average loss of {usd(Math.abs(p.average_loss))} needs a {pct(breakEven)} hit rate to break even.
+        </Foot>
+      </Copy>
+      <Plate ch={ch}><EquityFigure scenario={scenario} onScenario={setScenario} /></Plate>
+    </>
+  );
+}
+
+/** Benchmarks: the market portfolio, its two halves, the mirror rule and the published average. */
+function Benchmark({ ch }: { ch: Slide }) {
+  const [scenario, setScenario] = useState<Scenario>('normal');
+  const e = X.scenarios[scenario];
+  const b = e.benchmarks;
+  return (
+    <>
+      <Copy ch={ch}>
+        <Lead>
+          A return means little without a benchmark. On Kalshi the natural one is the market itself: buy both sides of every contract at the open.
+          One side always pays $1, so this portfolio cannot win. It loses the spread and the fees.
+        </Lead>
+        <Tiles items={[
+          { k: 'The market portfolio', v: signedPct(b.open.both.margin), d: 'per dollar staked' },
+          { k: 'Our rule', v: signedPct(e.identity.margin), d: 'per dollar staked' },
+          { k: 'Excess return', v: `+${(b.excess_over_market * 100).toFixed(1)} points`, d: 'ours minus the market' },
+        ]} />
+        <p className="body" style={{ marginTop: '.9rem' }}>
+          Split the market in two and the bias shows. Favourites bought at the open returned {signedPct(b.open.favourite.margin)}. Longshots lost {pct(Math.abs(b.open.longshot.margin))}.
+          Run our whole rule on the longshot side instead, and the same $1,000 account loses {usd(Math.abs(b.mirror.net))}.
+        </p>
+        <Takeaway>
+          There is no rising tide here. The average dollar staked loses, so the return has to come from which side we hold and the price we pay.
+        </Takeaway>
+        <Foot>
+          Published work agrees. Across all Kalshi markets from 2021 to April 2025, <a href={PAPER} target="_blank" rel="noreferrer" style={link}>Bürgi, Deng and Whelan</a> put
+          the average contract’s return at about −20% before fees. Takers, who cross the spread as we do, lost about 31%.
+        </Foot>
+      </Copy>
+      <Plate ch={ch}><BenchmarksFigure scenario={scenario} onScenario={setScenario} /></Plate>
+    </>
+  );
+}
+
+/** Alpha and beta against the favourite factor, and the exact dollar split at the opening ask. */
+function Alpha({ ch }: { ch: Slide }) {
+  const [scenario, setScenario] = useState<Scenario>('normal');
+  const e = X.scenarios[scenario];
+  const f = e.factor;
+  const fit = f.regression;
+  return (
+    <>
+      <Copy ch={ch}>
+        <Lead>
+          Beta is the return for holding a known exposure. Alpha is what is left. Kalshi has no market beta, since the market portfolio cannot win,
+          so our factor is the favourite side.
+        </Lead>
+        <Tex block small>{String.raw`r_d \;=\; \alpha \;+\; \beta\,f_d \;+\; \varepsilon_d`}</Tex>
+        <dl className="where">
+          <dt><Tex>r_d</Tex></dt><dd>our return on the dollars spent on voting date <Tex>d</Tex></dd>
+          <dt><Tex>f_d</Tex></dt><dd>the factor’s return that date: one share of every favourite at its opening ask</dd>
+        </dl>
+        <p className="body" style={{ marginTop: '.65rem' }}>
+          <Tex>{String.raw`\beta`}</Tex> is {fit.beta.toFixed(2)}: when favourites win we win more, because we paid less. The factor explains {pct(fit.r2, 0)} of the variation in our returns.
+          {' '}<Tex>{String.raw`\alpha`}</Tex> is {signedPct(fit.alpha)} per date, give or take {(fit.se_alpha * 100).toFixed(1)} points: positive, but not significant on {fit.n} dates.
+        </p>
+        <p className="body" style={{ marginTop: '.45rem' }}>In dollars the split is exact: what each fill earns at the opening ask, plus its price improvement from paying less.</p>
+        <Tex block small>{String.raw`\text{Profit} \;=\; \underbrace{\sum_k q_k\,(W_k - a_k)}_{\text{at the ask: } \$${f.selection.toFixed(2)}} \;+\; \underbrace{\sum_k q_k\,(a_k - c_k)}_{\text{improvement: } \$${f.execution.toFixed(2)}}`}</Tex>
+        <Takeaway>
+          {pct(f.execution / e.identity.net, 0)} of the profit is execution: we paid {cents(e.identity.avg_cost, 2)} a share where the opening ask, all in, was {cents(f.arrival_cost, 2)}.
+          The rest is the favourite premium itself.
+        </Takeaway>
+      </Copy>
+      <Plate ch={ch}><FactorFigure scenario={scenario} onScenario={setScenario} /></Plate>
     </>
   );
 }
@@ -278,6 +391,9 @@ function body(ch: Slide) {
     case 'identity': return <Identity ch={ch} />;
     case 'capital': return <Capital ch={ch} />;
     case 'sources': return <Sources ch={ch} />;
+    case 'performance': return <Performance ch={ch} />;
+    case 'benchmark': return <Benchmark ch={ch} />;
+    case 'alpha': return <Alpha ch={ch} />;
     case 'correlation': return <Correlation ch={ch} />;
     case 'confidence': return <Confidence ch={ch} />;
     case 'limits': return <Limits ch={ch} />;

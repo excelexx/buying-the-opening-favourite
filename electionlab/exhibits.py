@@ -18,19 +18,23 @@ import math
 import random
 import re
 from collections import defaultdict
+from datetime import datetime, timezone
 from decimal import Decimal as D
 from hashlib import sha256
+from heapq import merge
 from pathlib import Path
 
-from .core import ASOF, Event
-from .demand_funding import collect, simulate
+from .core import ASOF, Event, decimal_price
+from .demand_funding import SETTINGS, collect, simulate
 from .inputs import CALENDAR, CALENDAR_SHA256, ROOT, population
 from .replay import MODES, window
 
 OUT = ROOT / "artifacts/opening-favourite/src/data/exhibits.json"
 DAY = 86400
+YEAR = 365.25 * DAY
 SEED = 20261120
 TAKER = 0.07
+OTHER = {"YES": "NO", "NO": "YES"}
 
 # Roster key prefixes grouped into six readable contest types.
 TYPES = [
@@ -142,6 +146,46 @@ def quantile(sorted_values, q):
 def sd_with_correlation(own, cross, rho):
     """Standard deviation of a sum whose same-night pairs share correlation rho."""
     return math.sqrt(max(0.0, own + rho * cross))
+
+
+def ols(xs, ys, weights=None):
+    """Least-squares line y = alpha + beta x. Standard errors are the classical ones and are
+    reported for the unweighted fit only."""
+    w = weights or [1.0] * len(xs)
+    total = sum(w)
+    mx = sum(wi * x for wi, x in zip(w, xs)) / total
+    my = sum(wi * y for wi, y in zip(w, ys)) / total
+    sxx = sum(wi * (x - mx) ** 2 for wi, x in zip(w, xs))
+    beta = sum(wi * (x - mx) * (y - my) for wi, x, y in zip(w, xs, ys)) / sxx
+    alpha = my - beta * mx
+    residual = [y - alpha - beta * x for x, y in zip(xs, ys)]
+    syy = sum(wi * (y - my) ** 2 for wi, y in zip(w, ys))
+    out = dict(n=len(xs), alpha=alpha, beta=beta,
+               r2=1 - sum(wi * e * e for wi, e in zip(w, residual)) / syy)
+    if weights is None:
+        n = len(xs)
+        s2 = sum(e * e for e in residual) / (n - 2)
+        out.update(se_alpha=math.sqrt(s2 * (1 / n + mx * mx / sxx)), se_beta=math.sqrt(s2 / sxx))
+        if s2 > 0:                                          # a perfect fit has no t-statistic
+            out.update(t_alpha=out["alpha"] / out["se_alpha"], t_beta=out["beta"] / out["se_beta"])
+    return out
+
+
+def max_drawdown(values):
+    """Largest fall from a running peak, as a negative fraction, with the peak and trough positions."""
+    worst, peak, peak_at, span = 0.0, values[0], 0, (0, 0)
+    for index, value in enumerate(values):
+        if value > peak:
+            peak, peak_at = value, index
+        fall = value / peak - 1
+        if fall < worst:
+            worst, span = fall, (peak_at, index)
+    return worst, span
+
+
+def annualized(total_return, years):
+    """Compound annual growth rate of a total return earned over `years`."""
+    return (1 + total_return) ** (1 / years) - 1
 
 
 def fee_per_share(price, fee_case):
@@ -457,6 +501,212 @@ def universe(rows, positions):
 
 # ---------------------------------------------------------------- assembly
 
+# ---------------------------------------------------------------- the return as a quant reads it
+
+def iso_day(day):
+    return datetime.fromtimestamp(day * DAY, timezone.utc).strftime("%Y-%m-%d")
+
+
+def performance(fills, positions, by_key, net, start):
+    """Return, risk and capital use over the test window.
+
+    Profit is booked on each contract's voting date, when its result is decided, so the equity
+    curve does not depend on the order in which contracts happen to settle. Capital in use is
+    cash actually tied up: from each fill until that contract settles."""
+    booked = defaultdict(float)                           # voting day -> profit decided that day
+    tied = defaultdict(float)                             # day -> change in cash held in positions
+    for p in positions:
+        if p["shares"] > 0:
+            booked[int(datetime.strptime(p["date"], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() // DAY)] += float(p["net"])
+            settled_at = by_key[p["key"]].get("settled_at")
+            if settled_at is not None:
+                tied[int(settled_at // DAY)] -= float(p["cost"])
+    for fill in fills:
+        tied[int(fill["ts"] // DAY)] += float(fill["cost"])
+    first, last = int(start // DAY), int(ASOF // DAY)
+    equity, in_use, curve = [], [], []
+    value = held = 0.0
+    for day in range(first, last + 1):
+        if day in booked:
+            value += booked[day]
+            curve.append([iso_day(day), 1000 + value])
+        held += tied.get(day, 0.0)
+        equity.append(1000 + value)
+        in_use.append(max(held, 0.0))
+    years = (ASOF - start) / YEAR
+    month_end = {}
+    for offset, level in enumerate(equity):
+        month_end[iso_day(first + offset)[:7]] = level
+    months, previous, monthly = list(month_end), 1000.0, []
+    for month in months:
+        monthly.append(month_end[month] / previous - 1)
+        previous = month_end[month]
+    drawdown, (peak_at, trough_at) = max_drawdown(equity)
+
+    held_positions = [p for p in positions if p["shares"] > 0]
+    settled = [p for p in held_positions if by_key[p["key"]].get("settled_at") is not None]
+    wins = [float(p["net"]) for p in settled if p["redemption"] > 0]
+    losses = [float(p["net"]) for p in settled if p["redemption"] == 0]
+    gains = sum(float(p["net"]) for p in settled if p["net"] > 0)
+    shortfalls = -sum(float(p["net"]) for p in settled if p["net"] < 0)
+    average_in_use = mean(in_use)
+    return dict(
+        start=iso_day(first), end=iso_day(last), years=years,
+        total_return=net / 1000, cagr=annualized(net / 1000, years),
+        months=len(monthly), month_labels=months, monthly_returns=monthly,
+        months_up=sum(r > 1e-12 for r in monthly), months_down=sum(r < -1e-12 for r in monthly),
+        monthly_mean=mean(monthly), monthly_sd=sample_sd(monthly),
+        volatility=sample_sd(monthly) * math.sqrt(12),
+        sharpe=mean(monthly) / sample_sd(monthly) * math.sqrt(12),
+        best_month=max(monthly), worst_month=min(monthly),
+        max_drawdown=drawdown, drawdown_peak=iso_day(first + peak_at), drawdown_trough=iso_day(first + trough_at),
+        lowest_equity=min(equity), curve=curve,
+        positions=len(held_positions), settled=len(settled), won=len(wins), lost=len(losses),
+        hit_rate=len(wins) / len(settled),
+        average_win=mean(wins), average_loss=mean(losses), payoff_ratio=mean(wins) / -mean(losses),
+        gross_gains=gains, gross_losses=shortfalls, profit_factor=gains / shortfalls,
+        expectancy=mean([float(p["net"]) for p in settled]),
+        average_in_use=average_in_use, utilization=average_in_use / 1000, peak_in_use=max(in_use),
+        days=len(in_use), days_in_use=sum(v > 0.005 for v in in_use),
+        return_on_capital_in_use=net / average_in_use / years)
+
+
+# ---------------------------------------------------------------- benchmarks on the same universe
+
+def collect_side(rows, choose):
+    """The simulator's event stream, with each contract's side set by `choose(case, favourite)`.
+
+    The engine fixes the favoured side inside `collect`. A benchmark needs another side on the
+    same tapes, so this mirrors that function. `build` checks that choosing the favourite
+    reproduces the engine's stream exactly before any benchmark is used."""
+    streams = []
+    for case, tape in rows:
+        key = case["key"]
+        if case.get("settled_at") is not None:
+            streams.append([(case["settled_at"], key, -1, "settle", None, None)])
+        stream_, side = [], None
+        for index, event in enumerate(tape):
+            if event.kind == "quote":
+                interior = 0 < event.bid < event.ask < 1
+                if side is None and interior:
+                    total = D(str(event.bid)) + D(str(event.ask))
+                    favourite = "YES" if total > 1 else "NO" if total < 1 else ""
+                    side = choose(case, favourite) if favourite else ""
+                if not side:
+                    continue
+                ask = decimal_price(event.ask if side == "YES" else 1 - event.bid) if interior else None
+                stream_.append((event.ts, key, index, "quote", side, ask))
+            elif side and event.aggressor == ("buy" if side == "YES" else "sell"):
+                price = decimal_price(event.price if side == "YES" else 1 - event.price)
+                stream_.append((event.ts, key, index, "trade", price, D(str(event.size))))
+        if stream_:
+            streams.append(stream_)
+    return list(merge(*streams))
+
+
+def portfolio(rows, events, setting):
+    """One replay of the shared account, reduced to the figures a benchmark is compared on."""
+    summary, positions, _, _ = simulate(rows, events, setting=setting, detail=False)
+    cost, shares, paid = (float(sum((p[f] for p in positions), D(0))) for f in ("cost", "shares", "redemption"))
+    net = float(summary["net"])
+    return dict(net=net, cost=cost, shares=shares, filled=summary["filled"], margin=net / cost,
+                win_rate=paid / shares, avg_cost=cost / shares)
+
+
+def passive(rows, opening, friction):
+    """One share of every settled contract at its opening quote, held to settlement.
+
+    Three portfolios with no timing and no shared cash: the favoured side, the other side, and
+    both. Buying both sides always pays exactly $1, so that portfolio loses the spread plus
+    fees with certainty. It is what the average dollar taken at the open earned."""
+    cells = {name: dict(net=0.0, cost=0.0, wins=0, contracts=0, returns=[]) for name in ("favourite", "longshot")}
+    spread = 0.0
+    for case, _ in rows:
+        quote = opening.get(case["key"])
+        outcome = won(case, quote["side"]) if quote and quote["side"] else None
+        if outcome is None:
+            continue
+        spread += quote["ask"] - quote["bid"]
+        for name, price, paid in (("favourite", quote["ask"], outcome), ("longshot", 1 - quote["bid"], 1 - outcome)):
+            cost = price + fee_per_share(price, case["fee_case"]) + friction
+            cell = cells[name]
+            cell["net"] += paid - cost
+            cell["cost"] += cost
+            cell["wins"] += paid
+            cell["contracts"] += 1
+            cell["returns"].append(paid / cost - 1)
+    out = {}
+    for name, cell in cells.items():
+        out[name] = dict(net=cell["net"], cost=cell["cost"], contracts=cell["contracts"], wins=cell["wins"],
+                         margin=cell["net"] / cell["cost"], avg_cost=cell["cost"] / cell["contracts"],
+                         win_rate=cell["wins"] / cell["contracts"], mean_return=mean(cell["returns"]))
+    both = dict(net=out["favourite"]["net"] + out["longshot"]["net"],
+                cost=out["favourite"]["cost"] + out["longshot"]["cost"], contracts=out["favourite"]["contracts"])
+    both.update(margin=both["net"] / both["cost"], avg_spread=spread / both["contracts"],
+                mean_return=mean(cells["favourite"]["returns"] + cells["longshot"]["returns"]))
+    out["both"] = both
+    return out
+
+
+def benchmarks(rows, opening, setting, identity):
+    """What the same universe paid other portfolios. Only the side or the timing differs.
+
+    `mirror` runs the full rule through the same account and fill model on the side opposite
+    the favourite. `open` holds the three passive portfolios bought at the opening quote."""
+    mirror = portfolio(rows, collect_side(rows, lambda case, side: OTHER[side]), setting)
+    at_open = passive(rows, opening, float(SETTINGS[setting][2]))
+    return dict(mirror=mirror, open=at_open,
+                excess_over_market=identity["margin"] - at_open["both"]["margin"],
+                excess_over_index=identity["margin"] - at_open["favourite"]["margin"],
+                excess_over_mirror=identity["margin"] - mirror["margin"])
+
+
+# ---------------------------------------------------------------- alpha and beta
+
+def factor(fills, dates, by_key, opening, friction):
+    """How much of the result is the favourite premium itself, and how much is the price paid.
+
+    The passive benchmark buys one share of every favourite at its opening ask and holds it to
+    settlement. Per voting date, the account's return on the dollars it spent is regressed on
+    the benchmark's return. Separately, every fill is split exactly into what it would have
+    earned at the opening ask and what it saved by paying a different price."""
+    index = defaultdict(lambda: [0.0, 0.0, 0])            # date -> [net, cost, contracts]
+    arrival = {}
+    for key, quote in opening.items():
+        case = by_key[key]
+        arrival[key] = quote["ask"] + fee_per_share(quote["ask"], case["fee_case"]) + friction
+        outcome = won(case, quote["side"])
+        if outcome is None or not quote["side"]:
+            continue
+        cell = index[case["date"]]
+        cell[0] += outcome - arrival[key]
+        cell[1] += arrival[key]
+        cell[2] += 1
+    points = []
+    for d in dates:
+        cell = index.get(d["date"])
+        if d["cost"] > 0 and cell and cell[1] > 0:
+            points.append(dict(date=d["date"], index=cell[0] / cell[1], strategy=d["net"] / d["cost"],
+                               cost=d["cost"], contracts=cell[2]))
+    xs, ys = [p["index"] for p in points], [p["strategy"] for p in points]
+    selection = execution = shares = at_arrival = 0.0
+    for fill in fills:
+        case = by_key[fill["key"]]
+        outcome = won(case, fill["side"]) or 0            # an unsettled share has paid nothing yet
+        quantity = float(fill["shares"])
+        selection += quantity * (outcome - arrival[fill["key"]])
+        execution += quantity * arrival[fill["key"]] - float(fill["cost"])
+        shares += quantity
+        at_arrival += quantity * arrival[fill["key"]]
+    totals = [sum(cell[i] for cell in index.values()) for i in range(3)]
+    return dict(
+        regression=ols(xs, ys), weighted=ols(xs, ys, [p["cost"] for p in points]), points=points,
+        index=dict(net=totals[0], cost=totals[1], contracts=totals[2], margin=totals[0] / totals[1],
+                   per_share=totals[0] / totals[2]),
+        selection=selection, execution=execution, arrival_cost=at_arrival / shares,
+        improvement_per_share=execution / shares)
+
+
 def frozen(name):
     with (ROOT / "results" / name).open() as f:
         return list(csv.DictReader(f))
@@ -480,6 +730,9 @@ def build(rows):
     events = collect(selected)
     by_key = {case["key"]: case for case, _ in selected}
     opening = opening_quotes(selected)
+    if collect_side(selected, lambda case, side: side) != events:
+        raise ValueError("Benchmark event stream differs from the simulator's")
+    start = min(case["start"] for case, _ in selected)
     out = dict(
         cutoff="2026-11-20T00:00:00Z",
         tapes=dict(listed=sum(1 for case, _ in rows if case["ticker"]), verified=True),
@@ -521,7 +774,14 @@ def build(rows):
         entry = dict(identity=identity, capital=capital, dates=dates, positions=tables,
                      fills=fill_breakdown(fills, by_key, opening),
                      risk=risk(position_rows, dates, summary, totals["fees"] + totals["friction"], scenario),
-                     equity=equity_curve(fills, positions, by_key))
+                     equity=equity_curve(fills, positions, by_key),
+                     performance=performance(fills, positions, by_key, float(summary["net"]), start),
+                     factor=factor(fills, dates, by_key, opening, float(SETTINGS[setting][2])),
+                     benchmarks=benchmarks(selected, opening, setting, identity))
+        split = entry["factor"]["selection"] + entry["factor"]["execution"]
+        if abs(split - float(summary["net"])) > 1e-6:
+            raise ValueError("Attribution does not add back to the account: " + scenario)
+        print(f"{scenario}: benchmarks replayed", flush=True)
         if scenario == "normal":
             out["universe"] = universe(selected, positions)
             out["lockup"] = lockup(selected, positions)

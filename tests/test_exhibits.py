@@ -6,8 +6,8 @@ import re
 import unittest
 from hashlib import sha256
 
-from electionlab.exhibits import (OUT, group_bootstrap, intraclass, quantile, sd_with_correlation,
-                                  wilson)
+from electionlab.exhibits import (annualized, group_bootstrap, intraclass, max_drawdown, ols, OUT,
+                                 quantile, sd_with_correlation, wilson)
 from electionlab.inputs import ROOT
 
 
@@ -50,6 +50,30 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(set(first), {4, 12, 20})          # aa, ab, bb: a group is never split
         self.assertEqual(quantile([0, 10, 20], 0.5), 10)
         self.assertEqual(quantile([0, 10, 20], 0.25), 5)
+
+    def test_least_squares_recovers_a_known_line(self):
+        xs = [0.0, 1.0, 2.0, 3.0]
+        exact = ols(xs, [1 + 2 * x for x in xs])
+        self.assertAlmostEqual(exact["alpha"], 1)
+        self.assertAlmostEqual(exact["beta"], 2)
+        self.assertAlmostEqual(exact["r2"], 1)
+        self.assertNotIn("t_beta", exact)                      # no scatter, so no t-statistic
+        noisy = ols(xs, [1.0, 3.5, 4.5, 7.0])                 # slope 1.9, intercept 1.15 by hand
+        self.assertAlmostEqual(noisy["beta"], 1.9)
+        self.assertAlmostEqual(noisy["alpha"], 1.15)
+        self.assertAlmostEqual(noisy["t_beta"], noisy["beta"] / noisy["se_beta"])
+        # A weight of zero removes a point; the rest still lie on y = 1 + 2x.
+        weighted = ols(xs + [9.0], [1 + 2 * x for x in xs] + [100.0], [1, 1, 1, 1, 0])
+        self.assertAlmostEqual(weighted["beta"], 2)
+        self.assertNotIn("se_beta", weighted)
+
+    def test_drawdown_and_annual_growth(self):
+        fall, (peak, trough) = max_drawdown([100, 120, 90, 110, 130, 117])
+        self.assertAlmostEqual(fall, -0.25)                    # 120 down to 90
+        self.assertEqual((peak, trough), (1, 2))
+        self.assertEqual(max_drawdown([1, 2, 3])[0], 0)
+        self.assertAlmostEqual(annualized(0.21, 2), 0.10)      # 1.1 squared is 1.21
+        self.assertAlmostEqual(annualized(0.5, 1), 0.5)
 
 
 class CommittedExhibitsTests(unittest.TestCase):
@@ -115,6 +139,32 @@ class CommittedExhibitsTests(unittest.TestCase):
         self.assertAlmostEqual(opening["wins"] / opening["settled"], opening["win_rate"], places=5)
         self.assertEqual(opening["sided"] + opening["tied"], opening["quoted"])
 
+    def test_performance_and_benchmarks_tie_back_to_the_account(self):
+        for scenario, entry in self.data["scenarios"].items():
+            identity, perf, factor, bench = (entry[k] for k in ("identity", "performance", "factor", "benchmarks"))
+            self.assertAlmostEqual(perf["total_return"] * 1000, identity["net"], places=2)
+            self.assertAlmostEqual((1 + perf["cagr"]) ** perf["years"], 1 + perf["total_return"], places=5)
+            self.assertEqual(len(perf["monthly_returns"]), perf["months"])
+            growth = math.prod(1 + r for r in perf["monthly_returns"])
+            self.assertAlmostEqual(growth, 1 + perf["total_return"], places=5)
+            # The equity curve steps once per voting date with purchases and ends on the account total.
+            self.assertEqual([d for d, _ in perf["curve"]], [d["date"] for d in entry["dates"] if d["shares"] > 0])
+            self.assertAlmostEqual(perf["curve"][-1][1], 1000 + identity["net"], places=4)
+            levels = [1000.0] + [level for _, level in perf["curve"]]
+            self.assertAlmostEqual(perf["max_drawdown"], max_drawdown(levels)[0], places=5)
+            self.assertEqual(perf["won"] + perf["lost"], perf["settled"])
+            self.assertAlmostEqual(perf["gross_gains"] - perf["gross_losses"], identity["net"], delta=1.0)
+            self.assertAlmostEqual(perf["sharpe"], perf["monthly_mean"] / perf["monthly_sd"] * math.sqrt(12), places=4)
+            # Every fill splits exactly into its result at the opening ask and its price improvement.
+            self.assertAlmostEqual(factor["selection"] + factor["execution"], identity["net"], places=3)
+            self.assertEqual(len(factor["points"]), entry["risk"]["active_dates"])
+            # Both sides of every contract pay exactly $1, so that portfolio is the sum of its halves.
+            at_open = bench["open"]
+            self.assertAlmostEqual(at_open["both"]["net"], at_open["favourite"]["net"] + at_open["longshot"]["net"], places=4)
+            self.assertEqual(at_open["favourite"]["wins"] + at_open["longshot"]["wins"], at_open["both"]["contracts"])
+            self.assertAlmostEqual(at_open["both"]["net"] + at_open["both"]["cost"], at_open["both"]["contracts"], places=3)
+            self.assertAlmostEqual(factor["index"]["margin"], at_open["favourite"]["margin"])
+
     def test_findings_stated_in_words_still_hold(self):
         """The chapters say these in prose, so a change in the data must fail here before it misleads there."""
         opening = self.data["opening"]
@@ -133,6 +183,27 @@ class CommittedExhibitsTests(unittest.TestCase):
             self.assertLess(fills["by_anchor"]["at_or_above"]["net"], 0)
             # "Promising, not proven": above a fair market, but short of two standard deviations.
             self.assertTrue(0 < risk["z_independent"] < 2, risk["z_independent"])
+            # "The market portfolio loses", "the mirror image loses", "ours is the side that pays".
+            bench, factor = entry["benchmarks"], entry["factor"]
+            self.assertLess(bench["open"]["both"]["margin"], 0)
+            self.assertLess(bench["open"]["longshot"]["margin"], bench["open"]["both"]["margin"])
+            self.assertLess(bench["mirror"]["net"], 0)
+            self.assertGreater(bench["open"]["favourite"]["margin"], 0)
+            self.assertGreater(entry["identity"]["margin"], bench["open"]["favourite"]["margin"])
+            # "Beta above one, clearly not zero. Alpha positive, not statistically significant."
+            fit = factor["regression"]
+            self.assertGreater(fit["beta"], 1)
+            self.assertGreater(fit["t_beta"], 2)
+            self.assertTrue(0 < fit["t_alpha"] < 2, fit["t_alpha"])
+            # "Most of the profit is price improvement on the opening ask."
+            self.assertGreater(factor["execution"], factor["selection"])
+            self.assertGreater(factor["selection"], 0)
+            # "Many small wins, a few large losses."
+            self.assertGreater(entry["performance"]["hit_rate"], 0.8)
+            self.assertLess(entry["performance"]["payoff_ratio"], 0.5)
+            # "A drawdown into June 2026", deeper than any single month shows.
+            self.assertEqual(entry["performance"]["drawdown_trough"][:7], "2026-06")
+            self.assertLess(entry["performance"]["max_drawdown"], entry["performance"]["worst_month"])
 
 
 class DeckTextTests(unittest.TestCase):

@@ -9,7 +9,7 @@ export function CalibrationFigure() {
   return (
     <Figure
       testId="figure-calibration"
-      title="Opening price against what happened"
+      title="Calibration: opening price against what happened"
       sub={`${o.settled} settled contracts, grouped by the favourite's opening price. A dot above the line won more often than it was priced.`}
       source="Opening price is the midpoint of the first usable quote after the buying window opens, three days before the vote. Whiskers are 95% Wilson intervals."
       table={{

@@ -18,7 +18,7 @@ export const notes: Record<string, string[]> = {
   ],
   types: [
     `The roster has ${X.universe.cells.length.toLocaleString('en-US')} scheduled opportunities. ${o.listed} had a listed contract and ${n.positions.positions} were bought.`,
-    'The roster was fixed in advance. It is a research population, not a live market scanner.',
+    'The roster is fixed, so the rule cannot pick and choose. It is a research population, not a live market scanner.',
     'Each tile on the right is one opportunity. Raised tiles are the markets we bought, and height is shares held.',
   ],
   thesis: [
@@ -51,8 +51,22 @@ export const notes: Record<string, string[]> = {
     'Same rule, started 3, 2, 1 and 0 days before each vote. All four are positive.',
     `The order is not monotone. The ${usd(Math.max(...starts) - Math.min(...starts), 0)} between best and worst is a fair picture of how noisy the estimate is.`,
   ],
+  performance: [
+    `Land the headline first: ${usd(1000 + n.identity.net)} from $1,000. ${pct(n.performance.total_return, 2)} in total, ${pct(n.performance.cagr)} a year.`,
+    `Sharpe ${n.performance.sharpe.toFixed(2)} on monthly returns. The maximum drawdown is ${pct(Math.abs(n.performance.max_drawdown))}, from ${longDate(n.performance.drawdown_peak)} to ${longDate(n.performance.drawdown_trough)}, when equity touched ${usd(n.performance.lowest_equity, 0)}. Say it before someone asks.`,
+    `Only ${pct(n.performance.utilization, 0)} of the account was in positions on average, so profit per dollar actually deployed is about ${Math.round(n.performance.return_on_capital_in_use * 100)}% a year. The peak still needs the whole account.`,
+    `If asked about the risk-free rate: cash is taken to earn nothing. Idle cash would earn the bill rate either way, so the Sharpe ratio barely moves.`,
+    `If asked about skew: ${n.performance.won} wins averaging ${usd(n.performance.average_win)} and ${n.performance.lost} losses averaging ${usd(Math.abs(n.performance.average_loss))}. It is a short-volatility payoff.`,
+  ],
+  benchmark: [
+    `The market portfolio, both sides of every contract at the open, returns ${pct(n.benchmarks.open.both.margin)} per dollar staked. It always pays $1, so it loses the ${cents(n.benchmarks.open.both.avg_spread)} average spread plus fees.`,
+    `We made ${pct(n.identity.margin)} per dollar staked: ${(n.benchmarks.excess_over_market * 100).toFixed(1)} points more than the market.`,
+    `The mirror image of our rule, the longshot side, loses ${usd(Math.abs(n.benchmarks.mirror.net))} of the same $1,000.`,
+    'If asked about the average Kalshi trader: published work puts the average contract at about minus 20% before fees and takers at about minus 31%, across all markets from 2021 to April 2025.',
+    'If asked about beta to equities: not measured. Payoffs are election results, so we expect it near zero, and it is on the list of next steps.',
+  ],
   share: [
-    'Break-even win rate is price plus fee plus extra cost.',
+    'Break-even win rate is price plus fee plus slippage. The edge is q minus p.',
     'The fee is 7% of p times 1 minus p. It peaks at 1.75 cents on a coin flip and nearly vanishes on a favourite.',
     'Drag the price. Above 70 cents the favourites cleared the hurdle. Below it they did not.',
   ],
@@ -71,6 +85,13 @@ export const notes: Record<string, string[]> = {
     `${n.fills.by_anchor.below.markets_won} of ${n.fills.by_anchor.below.markets} markets that dipped below their opening price still won.`,
     'This is a decomposition of the buy-immediately rule. It points the same way as the discount variants in the appendix.',
   ],
+  alpha: [
+    'There is no market beta on Kalshi: the market portfolio always pays $1 and always loses the spread. The systematic exposure is the favourite side.',
+    `Beta to the favourite factor is ${n.factor.regression.beta.toFixed(2)} with a standard error of ${n.factor.regression.se_beta.toFixed(2)}, and R squared is ${n.factor.regression.r2.toFixed(2)}.`,
+    `Alpha is ${pct(n.factor.regression.alpha)} per voting date with a t-statistic of ${n.factor.regression.t_alpha.toFixed(1)}. Say plainly that it is not significant on ${n.factor.regression.n} dates.`,
+    `The dollar split is exact: ${usd(n.factor.selection)} at the opening ask plus ${usd(n.factor.execution)} of price improvement. We paid ${cents(n.identity.avg_cost, 2)} against an opening ask of ${cents(n.factor.arrival_cost, 2)}, all in.`,
+    `If asked how robust beta is: weighting dates by dollars gives ${n.factor.weighted.beta.toFixed(2)}. Dropping small dates moves it between about 1.2 and 2. It is clearly above 1 in every version.`,
+  ],
   correlation: [
     'Correlation is what turns many bets into few. The formula shows how fast.',
     `Our estimate of same-night correlation is ${o.same_night_corr.toFixed(2)}, but shuffled dates produce anything from ${o.same_night_null_lo.toFixed(2)} to ${o.same_night_null_hi.toFixed(2)}. The data cannot pin it down.`,
@@ -80,12 +101,12 @@ export const notes: Record<string, string[]> = {
   confidence: [
     `${n.risk.winning_dates} winning dates and ${n.risk.losing_dates} losing ones. ${longDate(n.risk.top_date)} is ${pct(n.risk.top_date_share, 0)} of the profit.`,
     `Resampling the voting dates, ${pct(n.risk.boot_share_positive, 0)} of accounts end above zero.`,
-    'Say it plainly: evidence of an edge, not proof of one.',
+    'Say it plainly: evidence of an edge, not proof of one. The test that matters is out of sample.',
   ],
   limits: [
-    'The roster and parameters were chosen in hindsight. The replay shows what the rules produce, not that we would have chosen them in advance.',
+    'Everything here is in sample. The roster and parameters were chosen in hindsight, so the replay shows what the rules produce, not that we would have chosen them in advance.',
     'A fill is a hypothetical slice of a recorded trade. Queue position and market impact are not modeled.',
-    'Next steps: forward test, resting bids, the discount rule, weighting to strong favourites.',
+    'Next steps: an out-of-sample forward test, resting limit orders, the discount rule, overweighting strong favourites.',
     'If asked about scale: the test takes at most 100 shares per contract and a 2.5% slice of each eligible trade. It says nothing about larger size, where our own orders would move prices.',
   ],
   stressed: [
