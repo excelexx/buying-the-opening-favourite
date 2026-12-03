@@ -24,7 +24,7 @@ An animated, presenter-controlled explanation of the opening-favourite election-
 ## Where things live
 
 - `artifacts/opening-favourite/src/deck.ts` — presentation narrative and saved reported figures.
-- `artifacts/opening-favourite/src/chapters/` — the original chapters and eleven additional chapters on the model, performance and risk.
+- `artifacts/opening-favourite/src/chapters/` — the original chapters and twelve additional chapters on the model, performance and risk.
 - `artifacts/opening-favourite/src/data/exhibits.json` — generated math figures; regenerate with `electionlab.exhibits`, not hand edits.
 - `artifacts/opening-favourite/src/notes.ts` — presenter notes for each chapter.
 - `artifacts/opening-favourite/src/lib/simulation.ts` — deterministic synthetic replay and compressed date milestones.
@@ -41,7 +41,7 @@ An animated, presenter-controlled explanation of the opening-favourite election-
 
 - Navigate chapters with arrows or Space, autoplay the presentation, enter fullscreen, and inspect source materials.
 - Compare normal and stressed execution, replay order attempts and settlements, and scrub through dated events.
-- The full deck has 20 chapters; Short mode retains the original nine. `G` opens chapters, `N` toggles notes, `M` changes deck mode, and `?` shows shortcuts.
+- The full deck has 21 chapters; Short mode retains the original nine. `G` opens chapters, `N` toggles notes, `M` changes deck mode, and `?` shows shortcuts.
 
 ## User preferences
 
@@ -50,6 +50,7 @@ An animated, presenter-controlled explanation of the opening-favourite election-
 - Keep the original presentation's slides, order and text unchanged. Add explanations only in the timeline.
 - Approved expansion: integrate the friend's eight math chapters while preserving the original nine and the latest timeline edits.
 - Approved quantitative update: add performance metrics, portfolio benchmarks, and alpha/beta analysis while preserving the original chapters, timeline, and saved strategy results.
+- Approved additional slide: explain how simplicity and coverage across dates and election types reduce overfitting risk, without claiming an out-of-sample test or immunity to cherry-picking.
 - Show exactly three timeline markets with different starts and endings, and play from the initial state through every final settlement.
 - Keep slide text separate from the 3D graphics so they never overlap. Keep the timeline large, with opening bids, animated order attempts, short popups and just one small slider.
 - Animate the popup text box itself with a quick standard rejection “bzzzt”: a sharp side-to-side shake and red flash/outline, not an expanding bulge. Do not use a sphere or a separate 3D attempt effect.

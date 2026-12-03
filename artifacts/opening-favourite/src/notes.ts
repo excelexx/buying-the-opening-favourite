@@ -103,6 +103,12 @@ export const notes: Record<string, string[]> = {
     `Resampling the voting dates, ${pct(n.risk.boot_share_positive, 0)} of accounts end above zero.`,
     'Say it plainly: evidence of an edge, not proof of one. The test that matters is out of sample.',
   ],
+  overfitting: [
+    'The argument is fewer degrees of freedom: one simple buying rule across the fixed roster, many voting dates and different election types.',
+    'Complex price-setting rules and selective race entry can fit historical noise and fail on new data. Complexity alone does not prove that every alternative overfits.',
+    'The strategy does not tune a separate rule for each race, which leaves less room to cherry-pick within the roster.',
+    'Do not claim cherry-picking is impossible or that this is an out-of-sample test. The roster and parameters were chosen in hindsight; held-out dates or a forward test are still needed.',
+  ],
   limits: [
     'Everything here is in sample. The roster and parameters were chosen in hindsight, so the replay shows what the rules produce, not that we would have chosen them in advance.',
     'A fill is a hypothetical slice of a recorded trade. Queue position and market impact are not modeled.',

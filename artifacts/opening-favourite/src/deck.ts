@@ -65,6 +65,8 @@ export const allChapters: Slide[] = [
     summary: 'What correlation between contracts does to the evidence.' },
   { id: 'confidence', title: 'How significant is the edge?', section: 'risk', kind: 'figure', dwell: 16,
     summary: 'Profit by voting date, and what resampling the dates says.' },
+  { id: 'overfitting', title: 'Why the rule resists overfitting', section: 'risk', kind: 'figure', dwell: 18,
+    summary: 'A simple rule across many voting dates and election types leaves less room to cherry-pick.' },
   { id: 'limits', title: 'Risks and limits', section: 'risk', kind: 'figure', dwell: 16,
     summary: 'Limits of the test and what we would check next.' },
 

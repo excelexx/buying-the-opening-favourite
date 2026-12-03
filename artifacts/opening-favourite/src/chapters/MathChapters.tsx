@@ -15,6 +15,7 @@ import { RobustnessFigure } from '@/figures/Robustness';
 import { EquityFigure } from '@/figures/Equity';
 import { BenchmarksFigure } from '@/figures/Benchmarks';
 import { FactorFigure } from '@/figures/Factor';
+import { Overfitting } from './Overfitting';
 
 const o = X.opening;
 const int = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -396,6 +397,7 @@ function body(ch: Slide) {
     case 'alpha': return <Alpha ch={ch} />;
     case 'correlation': return <Correlation ch={ch} />;
     case 'confidence': return <Confidence ch={ch} />;
+    case 'overfitting': return <Overfitting ch={ch} />;
     case 'limits': return <Limits ch={ch} />;
     default: return null;
   }
