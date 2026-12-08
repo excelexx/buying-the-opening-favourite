@@ -195,6 +195,23 @@
     "mean_p": 0.615,
     "win_rate": 0.0
    }
+  ],
+  "safe_states_2024": [
+   {
+    "state": "TX",
+    "price": 0.925,
+    "won": true
+   },
+   {
+    "state": "FL",
+    "price": 0.93,
+    "won": true
+   },
+   {
+    "state": "CA",
+    "price": 0.975,
+    "won": true
+   }
   ]
  },
  "scenarios": {
@@ -1681,6 +1698,38 @@
     "excess_over_market": 0.088032,
     "excess_over_index": 0.028023,
     "excess_over_mirror": 0.266457
+   },
+   "significance": {
+    "independent": {
+     "rho": 0.0,
+     "sd": 317.63562,
+     "z": 1.179906,
+     "p": 0.119019
+    },
+    "estimate": {
+     "rho": 0.025,
+     "sd": 370.689493,
+     "z": 1.011035,
+     "p": 0.156
+    },
+    "double": {
+     "rho": 0.05,
+     "sd": 417.047975,
+     "z": 0.89865,
+     "p": 0.18442
+    },
+    "bound": {
+     "rho": 0.1,
+     "sd": 496.956376,
+     "z": 0.754151,
+     "p": 0.225379
+    },
+    "bootstrap_p": 0.14045,
+    "night": {
+     "contracts": 322,
+     "effective": 35.67867,
+     "shrinkage": 0.889197
+    }
    }
   },
   "stressed": {
@@ -3165,6 +3214,38 @@
     "excess_over_market": 0.102327,
     "excess_over_index": 0.035789,
     "excess_over_mirror": 0.348659
+   },
+   "significance": {
+    "independent": {
+     "rho": 0.0,
+     "sd": 290.764594,
+     "z": 1.257184,
+     "p": 0.104344
+    },
+    "estimate": {
+     "rho": 0.025,
+     "sd": 339.258804,
+     "z": 1.07748,
+     "p": 0.140633
+    },
+    "double": {
+     "rho": 0.05,
+     "sd": 381.639912,
+     "z": 0.957826,
+     "p": 0.169075
+    },
+    "bound": {
+     "rho": 0.1,
+     "sd": 454.702095,
+     "z": 0.803921,
+     "p": 0.210721
+    },
+    "bootstrap_p": 0.13845,
+    "night": {
+     "contracts": 322,
+     "effective": 35.67867,
+     "shrinkage": 0.889197
+    }
    }
   }
  },

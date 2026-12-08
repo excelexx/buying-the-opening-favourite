@@ -19,7 +19,7 @@
     "voting_dates.csv": "8a94fa40bdbcf25d403191e17a48ab56a9bf8a3623da19789cd5db6aeda2bb2d"
   },
   "exhibits_source": "electionlab/exhibits.py",
-  "exhibits_sha256": "408a20d97f76e77737fa0a6ccfd6f0291f0c47844576ea4f956a3ea01a61a177",
+  "exhibits_sha256": "2d654174218e8d2ca83edb7742129f82815187b485d38334c913abe2adfe10d9",
   "public_record_check": {
     "date_utc": "2026-11-27",
     "tapes_listed": 530,

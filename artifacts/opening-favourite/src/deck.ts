@@ -62,7 +62,11 @@ export const allChapters: Slide[] = [
     summary: 'Exposure to the favourite factor, and what execution added.' },
 
   { id: 'correlation', title: 'Is one election night one bet?', section: 'risk', kind: 'figure', dwell: 18,
-    summary: 'What correlation between contracts does to the evidence.' },
+    summary: 'Effective sample size, and the chance of luck as correlation rises.' },
+  { id: 'cluster', title: 'Why normal z-scores understate cluster risk', section: 'risk', kind: 'figure', dwell: 16,
+    summary: 'Sample shrinkage, one night, and what resampling whole nights shows.' },
+  { id: 'pvalue', title: 'What is the true defensible p-value?', section: 'risk', kind: 'figure', dwell: 16,
+    summary: 'Independence, the date bootstrap, and a conservative shade.' },
   { id: 'confidence', title: 'How significant is the edge?', section: 'risk', kind: 'figure', dwell: 16,
     summary: 'Profit by voting date, and what resampling the dates says.' },
   { id: 'overfitting', title: 'Why the rule resists overfitting', section: 'risk', kind: 'figure', dwell: 18,
@@ -74,6 +78,12 @@ export const allChapters: Slide[] = [
     summary: 'Slower, smaller, costlier fills.' },
   { id: 'appendix', title: 'Appendix: two ways to wait for a discount', section: 'appendix', kind: 'scene', dwell: 13, align: 'right', core: true, wide: true,
     summary: 'Two entry rules that ask for a lower price first.' },
+  { id: 'mispricing', title: 'Why political markets misprice favourites', section: 'appendix', kind: 'figure', dwell: 14,
+    summary: 'Behavioral demand, hedging flow and market friction.' },
+  { id: 'episodes', title: 'Political cases of distorted odds', section: 'appendix', kind: 'figure', dwell: 14,
+    summary: 'Intrade in 2012, the 2020 aftermath, and safe states in 2024.' },
+  { id: 'wave', title: 'Why election nights move as one wave', section: 'appendix', kind: 'figure', dwell: 14,
+    summary: 'Shared shocks, and why correlated risk might pay a premium.' },
 ];
 
 /** The nine chapters of the original deck, in their original order. */

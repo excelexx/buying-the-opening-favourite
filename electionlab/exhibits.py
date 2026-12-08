@@ -188,6 +188,11 @@ def annualized(total_return, years):
     return (1 + total_return) ** (1 / years) - 1
 
 
+def tail(z):
+    """One-sided chance that a normal draw lands at least z standard deviations above its mean."""
+    return 0.5 * math.erfc(z / math.sqrt(2))
+
+
 def fee_per_share(price, fee_case):
     """Unrounded taker fee per share; 2024 election contracts were fee-free."""
     return 0.0 if fee_case == "waived" else TAKER * price * (1 - price)
@@ -707,6 +712,45 @@ def factor(fills, dates, by_key, opening, friction):
         improvement_per_share=execution / shares)
 
 
+# ---------------------------------------------------------------- the profit as a chance of luck
+
+SAFE_STATES = ("TX", "FL", "CA")       # the 2024 presidential states the appendix cites as safe
+
+
+def significance(model, opening):
+    """The same profit read as a one-sided chance of luck, under four views of same-night correlation.
+
+    Each level asks how often a fair market, which expects a loss equal to fees and costs, would
+    pay at least this much if profit were normal with the model's standard deviation. The
+    correlation is zero, the estimate rounded to three places, twice that, and the upper edge of
+    the shuffled-date band. The bootstrap figure needs no model: it is the share of resampled
+    accounts, voting dates drawn whole, that end at or below zero."""
+    estimate = round(opening["same_night_corr"], 3)
+    bound = round(opening["same_night_null_hi"], 2)
+
+    def level(rho):
+        sd = sd_with_correlation(model["own_variance"], model["same_night_cross"], rho)
+        z = (model["net"] - model["null_mean"]) / sd
+        return dict(rho=rho, sd=sd, z=z, p=tail(z))
+
+    night = opening["largest_nights"][0]
+    worth = night / (1 + (night - 1) * estimate)
+    return dict(independent=level(0.0), estimate=level(estimate), double=level(2 * estimate), bound=level(bound),
+                bootstrap_p=1 - model["boot_share_positive"],
+                night=dict(contracts=night, effective=worth, shrinkage=1 - worth / night))
+
+
+def safe_states(rows, opening):
+    """Opening price of the favoured side in three safe 2024 presidential states, and whether it won."""
+    found = {}
+    for case, _ in rows:
+        for state in SAFE_STATES:
+            if case["ticker"] == f"PRESPARTY{state}-24-D":
+                quote = opening[case["key"]]
+                found[state] = dict(state=state, price=quote["mid"], won=bool(won(case, quote["side"])))
+    return [found[state] for state in SAFE_STATES]
+
+
 def frozen(name):
     with (ROOT / "results" / name).open() as f:
         return list(csv.DictReader(f))
@@ -739,6 +783,7 @@ def build(rows):
         types=[label for label, _ in TYPES],
         opening=calibration(selected, opening),
         scenarios={})
+    out["opening"]["safe_states_2024"] = safe_states(selected, opening)
     for scenario, setting in MODES.items():
         summary, positions, fills, batches = simulate(selected, events, setting=setting)
         account, = [r for r in frozen("accounts.csv")
@@ -778,6 +823,7 @@ def build(rows):
                      performance=performance(fills, positions, by_key, float(summary["net"]), start),
                      factor=factor(fills, dates, by_key, opening, float(SETTINGS[setting][2])),
                      benchmarks=benchmarks(selected, opening, setting, identity))
+        entry["significance"] = significance(entry["risk"], out["opening"])
         split = entry["factor"]["selection"] + entry["factor"]["execution"]
         if abs(split - float(summary["net"])) > 1e-6:
             raise ValueError("Attribution does not add back to the account: " + scenario)

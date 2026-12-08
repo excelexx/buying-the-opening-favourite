@@ -38,8 +38,16 @@ function useFit() {
   return { box, inner };
 }
 
-/** The text half of a chapter. Shrinks slightly to fit a short window, and scrolls only if that is not enough. */
-export function Copy({ ch, hero = false, children }: { ch: Slide; hero?: boolean; children: ReactNode }) {
+export type Tone = 'yes' | 'no' | 'ink';
+
+/**
+ * The text half of a chapter. Shrinks slightly to fit a short window, and scrolls only if that is not enough.
+ * `full` is for a chapter with no exhibit: the copy takes the whole stage and carries its own cards.
+ * `kicker` is a short line naming what the chapter is about, set beside the title.
+ */
+export function Copy({ ch, hero = false, full = false, kicker, tone = 'yes', children }: {
+  ch: Slide; hero?: boolean; full?: boolean; kicker?: string; tone?: Tone; children: ReactNode;
+}) {
   const right = ch.align === 'right';
   const { box, inner } = useFit();
   return (
@@ -47,10 +55,13 @@ export function Copy({ ch, hero = false, children }: { ch: Slide; hero?: boolean
       ref={box}
       initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.42, ease: EASE } }}
       exit={{ opacity: 0, y: -6, transition: { duration: 0.16 } }}
-      className={`presentation-copy ${ch.wide ? 'presentation-copy-wide' : ''} ${right ? 'copy-right' : 'copy-left'}`}
+      className={`presentation-copy ${full ? 'presentation-copy-full' : ch.wide ? 'presentation-copy-wide' : ''} ${right ? 'copy-right' : 'copy-left'}`}
       data-testid={`section-${ch.id}`}>
       <div className="copy-inner" ref={inner}>
-        <h1 className={`chapter-title ${hero ? 'chapter-title-hero' : ''}`}>{ch.title}</h1>
+        <div className="title-row">
+          <h1 className={`chapter-title ${hero ? 'chapter-title-hero' : ''}`}>{ch.title}</h1>
+          {kicker && <p className="chapter-kicker" data-tone={tone}>{kicker}</p>}
+        </div>
         {children}
       </div>
     </motion.section>
@@ -85,5 +96,19 @@ export function Tiles({ items }: { items: { k: string; v: string; d?: string }[]
         </div>
       ))}
     </div>
+  );
+}
+
+/** A framed block on a full-width chapter. `tone` tints it; `sand` sets it back into the page. */
+export function Card({ tone, sand = false, children }: { tone?: Tone; sand?: boolean; children: ReactNode }) {
+  return <div className="card" data-tone={tone} data-sand={sand || undefined}>{children}</div>;
+}
+
+/** Bullet points with a bold lead-in, as `[lead, rest]` pairs. */
+export function Points({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <ul className="points">
+      {items.map(([lead, rest]) => <li key={lead}><b>{lead}:</b> {rest}</li>)}
+    </ul>
   );
 }

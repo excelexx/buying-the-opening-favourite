@@ -42,6 +42,11 @@ export type ScenarioExhibits = {
     top_date: string; top_date_net: number; top_date_share: number; net_without_top_date: number; largest_position_sd: number;
   };
   equity: { series: [number, number, number][]; peak_deployed: number; peak_day: number };
+  /** The profit as a one-sided chance of luck: a normal model at four correlations, and the date bootstrap. */
+  significance: {
+    independent: Level; estimate: Level; double: Level; bound: Level; bootstrap_p: number;
+    night: { contracts: number; effective: number; shrinkage: number };
+  };
   /** Return, risk and capital use on settled profit, from the first buying window to the cutoff. */
   performance: {
     start: string; end: string; years: number; total_return: number; cagr: number;
@@ -75,6 +80,7 @@ export type ScenarioExhibits = {
   };
 };
 export type Fit = { n: number; alpha: number; beta: number; r2: number };
+export type Level = { rho: number; sd: number; z: number; p: number };
 export type Passive = { net: number; cost: number; contracts: number; wins: number; margin: number; avg_cost: number; win_rate: number; mean_return: number };
 
 export type Exhibits = {
@@ -89,6 +95,8 @@ export type Exhibits = {
     /** Intraclass correlation of standardized surprises within a voting date, and its range under shuffled dates. */
     same_night_corr: number; same_night_null_lo: number; same_night_null_hi: number; same_night_null_share_above: number;
     big_nights: { date: string; n: number; wins: number; mean_p: number; gap_mid: number }[];
+    /** Opening price of the favoured side in three safe 2024 presidential states. */
+    safe_states_2024: { state: string; price: number; won: boolean }[];
     buckets: Bucket[];
     by_year: { year: string; n: number; mean_p: number; win_rate: number }[];
     by_type: { type: string; n: number; mean_p: number; win_rate: number }[];

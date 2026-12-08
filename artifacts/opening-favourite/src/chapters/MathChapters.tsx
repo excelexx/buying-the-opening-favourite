@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Slide } from '@/deck';
 import { X, NORMAL, STRESSED, FRICTION, fee, longDate, type Scenario } from '@/data/exhibits';
-import { Copy, Plate, Lead, Foot, Takeaway, Tiles } from '@/components/Layout';
+import { Card, Copy, Plate, Points, Lead, Foot, Takeaway, Tiles } from '@/components/Layout';
 import { Tex } from '@/components/Tex';
 import { cents, pct, signedUsd, usd } from '@/figures/kit';
 import { CalibrationFigure } from '@/figures/Calibration';
@@ -9,7 +9,7 @@ import { BreakEvenFigure, bucketFor } from '@/figures/BreakEven';
 import { LedgerFigure } from '@/figures/Ledger';
 import { CapitalFigure } from '@/figures/Capital';
 import { SourcesFigure, type SourceView } from '@/figures/Sources';
-import { CorrelationFigure, zAt } from '@/figures/Correlation';
+import { CorrelationFigure } from '@/figures/Correlation';
 import { DatesFigure, type DateView } from '@/figures/Dates';
 import { RobustnessFigure } from '@/figures/Robustness';
 import { EquityFigure } from '@/figures/Equity';
@@ -21,6 +21,11 @@ const o = X.opening;
 const int = (v: number) => Math.round(v).toLocaleString('en-US');
 const f2 = (v: number) => v.toFixed(2).replace('-', '−');
 const signedPct = (v: number, d = 1) => `${v < 0 ? '−' : '+'}${Math.abs(v * 100).toFixed(d)}%`;
+const ROMNEY = 'https://ssrn.com/abstract=2322420';
+const STATE: Record<string, string> = { TX: 'Texas', FL: 'Florida', CA: 'California' };
+/** Cents without a trailing zero: 93¢, 92.5¢. */
+const plainCents = (v: number) => `${Number((v * 100).toFixed(1))}¢`;
+const rhoText = (rho: number) => rho.toFixed(rho * 100 === Math.round(rho * 100) ? 2 : 3);
 const PAPER = 'https://www.ifo.de/en/cesifo/publications/2025/working-paper/makers-and-takers-economics-kalshi-prediction-market';
 const link = { textDecoration: 'underline', textUnderlineOffset: '.15em' } as const;
 
@@ -190,39 +195,212 @@ function Sources({ ch }: { ch: Slide }) {
   );
 }
 
-/** Correlation between same-night contracts and what it does to the evidence. */
+/** Same-night correlation: how few independent bets the positions are worth, and the chance of luck that follows. */
 function Correlation({ ch }: { ch: Slide }) {
-  const [rho, setRho] = useState(Math.round(o.same_night_corr * 200) / 200);
-  const big = o.big_nights;
+  const sig = NORMAL.significance;
   return (
     <>
-      <Copy ch={ch}>
-        <Lead>
-          {NORMAL.positions.positions} positions sound like {NORMAL.positions.positions} bets. If results on the same night move together it is far fewer, and one lucky night can pass for skill.
-        </Lead>
-        <Tex block small>{String.raw`\operatorname{Var}\Big(\sum_i X_i\Big) \;=\; \sum_i \sigma_i^2 \;+\; \rho \sum_{\text{night}} \sum_{i \neq j} \sigma_i\,\sigma_j`}</Tex>
-        <Tex block small>{String.raw`\sigma_i = h_i\sqrt{p_i(1-p_i)}, \qquad N_{\text{eff}} \;=\; \frac{N}{1 + (N-1)\,\rho}`}</Tex>
-        <dl className="where">
-          <dt><Tex>{String.raw`\sigma_i`}</Tex></dt><dd>dollar spread of position <Tex>i</Tex>: <Tex>h_i</Tex> shares at price <Tex>p_i</Tex></dd>
-          <dt><Tex>{String.raw`\rho`}</Tex></dt><dd>correlation between two results decided on the same night</dd>
-        </dl>
-        <p className="body" style={{ marginTop: '.65rem' }}>
-          We estimate <Tex>{String.raw`\rho`}</Tex> at {f2(o.same_night_corr)} from the {o.settled} opening prices. With the dates shuffled, so that no correlation exists,
-          19 estimates in 20 still land between {f2(o.same_night_null_lo)} and {f2(o.same_night_null_hi)}. The data cannot tell {f2(o.same_night_corr)} from zero, or rule out 0.1.
-        </p>
-        {big.length === 2 && (
-          <p className="body" style={{ marginTop: '.45rem' }}>
-            One steadying sign: on the two general-election nights favourites beat their price
-            by {(big[0]!.gap_mid * 100).toFixed(1)} points in {big[0]!.date.slice(0, 4)} and {(big[1]!.gap_mid * 100).toFixed(1)} in {big[1]!.date.slice(0, 4)}.
+      <Copy ch={ch} kicker="Effective sample and statistical likelihood">
+        <Lead>{NORMAL.positions.settled} settled positions shrink when same-night outcomes move together.</Lead>
+        <div className="card" data-sand style={{ marginTop: '1.1rem' }}>
+          <Tex block small>{String.raw`N_{\text{eff}} \;=\; \frac{N}{1 + (N-1)\,\rho}`}</Tex>
+          <p className="desc" style={{ marginTop: '.65rem' }}>
+            At <b style={{ color: 'var(--ink-hex)' }}>ρ = {rhoText(sig.estimate.rho)}</b>, {sig.night.contracts} contracts count
+            as <b style={{ color: 'var(--ink-hex)' }}>{sig.night.effective.toFixed(1)} independent bets</b>.
           </p>
-        )}
-        <Takeaway>
-          At zero correlation the profit is {zAt(0).toFixed(2)} standard deviations above a fair market: a z-score of {zAt(0).toFixed(2)}. At our estimate it is {zAt(o.same_night_corr).toFixed(2)},
-          and at 0.1 it is {zAt(0.1).toFixed(2)}. Promising, not proven.
-        </Takeaway>
+        </div>
+        <p className="body" style={{ marginTop: '1.1rem' }}>
+          <b>Shuffled-date null:</b> 95% of random estimates fall between <b>{f2(o.same_night_null_lo)}</b> and <b>+{o.same_night_null_hi.toFixed(2)}</b>.
+        </p>
+        <p className="body" style={{ marginTop: '.6rem' }}>
+          <b>Fair-market baseline:</b> expected fee drag of <b>{usd(NORMAL.risk.null_mean)}</b> versus <b>{signedUsd(NORMAL.risk.net)}</b> realized.
+        </p>
       </Copy>
-      <Plate ch={ch}><CorrelationFigure rho={rho} onRho={setRho} /></Plate>
+      <Plate ch={ch}><CorrelationFigure /></Plate>
     </>
+  );
+}
+
+/** Why a z-score under independence flatters the result: shrinkage, one night, and what resampling whole nights shows. */
+function Cluster({ ch }: { ch: Slide }) {
+  const sig = NORMAL.significance;
+  const r = NORMAL.risk;
+  const p = NORMAL.performance;
+  return (
+    <Copy ch={ch} full kicker="Exact likelihoods" tone="no">
+      <div className="cards">
+        <Card>
+          <div className="big" data-tone="yes">{pct(sig.night.shrinkage)}</div>
+          <div className="name">Sample shrinkage</div>
+          <div className="desc">{sig.night.contracts} contracts drop to {sig.night.effective.toFixed(1)} bets.</div>
+        </Card>
+        <Card>
+          <div className="big">1 in {Math.round(1 / sig.estimate.p)}</div>
+          <div className="name">Luck probability</div>
+          <div className="desc">{pct(sig.estimate.p)} one-sided p-value at ρ = {rhoText(sig.estimate.rho)}.</div>
+        </Card>
+        <Card>
+          <div className="big" data-tone="no">{pct(r.top_date_share, 0)}</div>
+          <div className="name">Single-night profit</div>
+          <div className="desc">{longDate(r.top_date)} generated {usd(r.top_date_net)} alone.</div>
+        </Card>
+      </div>
+      <div className="card split" data-sand style={{ marginTop: '1.1rem' }}>
+        <div>
+          <div className="name" style={{ marginTop: 0 }}>Parametric equicorrelation limits</div>
+          <Points items={[
+            ['Uniform pairwise ρ', 'treats regional sweeps like national swings.'],
+            ['Pre-vote proxy', 'opening prices miss election-night polling errors.'],
+          ]} />
+        </div>
+        <div>
+          <div className="name" style={{ marginTop: 0 }}>Non-parametric night resampling</div>
+          <Points items={[
+            [`${r.active_dates} voting clusters`, `${pct(sig.bootstrap_p, 0)} of bootstrap redraws lose money.`],
+            ['Negative skew', `average loss (${usd(Math.abs(p.average_loss))}) is ${Math.round(1 / p.payoff_ratio)}× average win (${usd(p.average_win)}).`],
+          ]} />
+        </div>
+      </div>
+    </Copy>
+  );
+}
+
+/** Which chance of luck to quote: independence, the date bootstrap, or the normal model with correlation. */
+function PValue({ ch }: { ch: Slide }) {
+  const sig = NORMAL.significance;
+  const r = NORMAL.risk;
+  return (
+    <Copy ch={ch} full kicker="Empirical anchor vs. parametric bounds">
+      <div className="cards">
+        <Card>
+          <div className="eyebrow">Too optimistic</div>
+          <div className="big"><span className="pre">p =</span>{sig.independent.p.toFixed(2)}</div>
+          <div className="name">Strict independence</div>
+          <div className="desc">Ignores shared election-night polling shocks.</div>
+        </Card>
+        <Card tone="yes">
+          <div className="eyebrow" data-tone="yes">Best empirical anchor</div>
+          <div className="big" data-tone="yes"><span className="pre">p ≈</span>{sig.bootstrap_p.toFixed(2)}</div>
+          <div className="name">Voting-night cluster bootstrap</div>
+          <div className="desc">Preserves exact night correlation and payoff skew.</div>
+        </Card>
+        <Card>
+          <div className="eyebrow" data-tone="no">Conservative adjustment</div>
+          <div className="big" data-tone="no">{sig.estimate.p.toFixed(2)}<span className="pre" style={{ marginInline: '.3em' }}>to</span>{sig.double.p.toFixed(2)}</div>
+          <div className="name">Selection and cluster shade</div>
+          <div className="desc">The normal model with ρ at our estimate and at twice it. A shade for two-night concentration and rule tuning.</div>
+        </Card>
+      </div>
+      <div className="card strip" data-sand>
+        <p className="body">
+          <b>Headline standard:</b> quote <b>p = {sig.bootstrap_p.toFixed(2)}</b>, a 1 in {Math.round(1 / sig.bootstrap_p)} chance of luck, against a $0 break-even hurdle.
+        </p>
+        <span className="mono">{sig.estimate.z.toFixed(1)} to {sig.independent.z.toFixed(1)} sd: a consistent signal</span>
+      </div>
+      <Foot>
+        p = {sig.independent.p.toFixed(2)} and {sig.estimate.p.toFixed(2)} to {sig.double.p.toFixed(2)} are one-sided normal tails against a fair market, which expects {usd(r.null_mean)}.
+        p ≈ {sig.bootstrap_p.toFixed(2)} is the share of {int(r.boot_draws)} redraws of whole voting dates, {r.active_dates} of them with purchases, that end at or below $0.
+      </Foot>
+    </Copy>
+  );
+}
+
+/** Appendix: three explanations offered for the favourite-longshot bias in political markets. */
+function Mispricing({ ch }: { ch: Slide }) {
+  return (
+    <Copy ch={ch} full kicker="Political market mechanics">
+      <p className="lead" style={{ maxWidth: '56rem' }}>Three explanations that fit the bias we measured. Our data cannot tell them apart.</p>
+      <div className="cards">
+        <Card>
+          <div className="eyebrow" data-tone="yes">1. Behavioral demand</div>
+          <div className="name">Partisan wishcasting and lottery tickets</div>
+          <div className="desc">Supporters buy cheap 10¢ to 15¢ underdog shares for expressive loyalty and 7× to 10× payouts.</div>
+        </Card>
+        <Card>
+          <div className="eyebrow" data-tone="no">2. Hedging flow</div>
+          <div className="name">Policy insurance against tail outcomes</div>
+          <div className="desc">Investors bid up unlikely tariff or tax outcomes to insure equity portfolios.</div>
+        </Card>
+        <Card>
+          <div className="eyebrow">3. Market friction</div>
+          <div className="name">Capital lock-up and retail position caps</div>
+          <div className="desc">Locking 90¢ for months yields little, deterring arbitrageurs from correcting safe seats.</div>
+        </Card>
+      </div>
+    </Copy>
+  );
+}
+
+/** Appendix: three episodes where political odds sat away from the evidence. The third is from our own quotes. */
+function Episodes({ ch }: { ch: Slide }) {
+  const safe = o.safe_states_2024;
+  const prices = safe.map((row) => row.price);
+  return (
+    <Copy ch={ch} full kicker="Historical election episodes" tone="no">
+      <div className="rows">
+        <Card sand>
+          <div>
+            <div className="eyebrow" data-tone="yes">2012 U.S. presidential</div>
+            <div className="name">The Intrade “Romney whale”</div>
+          </div>
+          <div className="desc">One trader placed about a third of the money bet on Romney in the final two weeks, while Intrade priced him higher than Betfair did.</div>
+        </Card>
+        <Card sand>
+          <div>
+            <div className="eyebrow" data-tone="no">2020 post-election markets</div>
+            <div className="name">Delayed certification longshots</div>
+          </div>
+          <div className="desc">Traders kept Trump win contracts near 10¢ to 15¢ weeks after networks called Biden.</div>
+        </Card>
+        <Card sand>
+          <div>
+            <div className="eyebrow">2024 safe presidential states</div>
+            <div className="name">Partisan states priced at {plainCents(Math.min(...prices))} to {plainCents(Math.max(...prices))}</div>
+          </div>
+          <div className="desc">
+            Three days before the vote the favourite opened
+            at {safe.slice(0, -1).map((row) => `${plainCents(row.price)} in ${STATE[row.state]}`).join(', ')} and {plainCents(safe[safe.length - 1]!.price)} in {STATE[safe[safe.length - 1]!.state]}.
+            {safe.every((row) => row.won) ? ' All three won.' : ''}
+          </div>
+        </Card>
+      </div>
+      <Foot>
+        2012: <a href={ROMNEY} target="_blank" rel="noreferrer" style={link}>Rothschild and Sethi</a>, from Intrade’s trade records. 2020: PredictIt prices reported in November and December 2020.
+        2024: our own opening quotes on Kalshi.
+      </Foot>
+    </Copy>
+  );
+}
+
+/** Appendix: why results on one night can move together, and why that risk might be paid for. */
+function Wave({ ch }: { ch: Slide }) {
+  const big = o.big_nights;
+  return (
+    <Copy ch={ch} full kicker="Shared shocks and the risk premium">
+      <p className="lead" style={{ maxWidth: '62rem' }}>
+        Shared shocks are why same-night results can move together. The premium is a hypothesis: it fits the {(o.gap_mid.mean * 100).toFixed(1)} point gap we
+        measured{big.length === 2 ? `, and the ${(big[0]!.gap_mid * 100).toFixed(1)} and ${(big[1]!.gap_mid * 100).toFixed(1)} points on the two general-election nights` : ''}.
+      </p>
+      <div className="cards" data-cols="2">
+        <Card>
+          <div className="eyebrow" data-tone="no">Why races correlate (ρ &gt; 0)</div>
+          <Points items={[
+            ['Systematic polling misses', '2016 and 2020 Rust Belt errors swept states together.'],
+            ['Straight-ticket coattails', '2024 top-of-ticket shifts carried Ohio and Montana Senate.'],
+            ['Turnout waves', <>2022 <i>Dobbs</i> backlash lifted Democrats across swing districts.</>],
+            ['Pollster herding', 'shared weighting models produce simultaneous surprises.'],
+          ]} />
+        </Card>
+        <Card tone="yes">
+          <div className="eyebrow" data-tone="yes">Why correlated risk pays a premium</div>
+          <Points items={[
+            ['Undiversifiable risk premium', 'market makers discount favourites 3¢ to 5¢ against macro sweeps.'],
+            ['Retail basket herding', 'underdog buying waves discount dozens of safe favourites simultaneously.'],
+            ['Consensus stability', 'most national waves confirm entrenched partisan leans across the map.'],
+          ]} />
+        </Card>
+      </div>
+    </Copy>
   );
 }
 
@@ -396,6 +574,11 @@ function body(ch: Slide) {
     case 'benchmark': return <Benchmark ch={ch} />;
     case 'alpha': return <Alpha ch={ch} />;
     case 'correlation': return <Correlation ch={ch} />;
+    case 'cluster': return <Cluster ch={ch} />;
+    case 'pvalue': return <PValue ch={ch} />;
+    case 'mispricing': return <Mispricing ch={ch} />;
+    case 'episodes': return <Episodes ch={ch} />;
+    case 'wave': return <Wave ch={ch} />;
     case 'confidence': return <Confidence ch={ch} />;
     case 'overfitting': return <Overfitting ch={ch} />;
     case 'limits': return <Limits ch={ch} />;

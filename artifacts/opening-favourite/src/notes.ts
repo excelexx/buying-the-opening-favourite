@@ -93,10 +93,22 @@ export const notes: Record<string, string[]> = {
     `If asked how robust beta is: weighting dates by dollars gives ${n.factor.weighted.beta.toFixed(2)}. Dropping small dates moves it between about 1.2 and 2. It is clearly above 1 in every version.`,
   ],
   correlation: [
-    'Correlation is what turns many bets into few. The formula shows how fast.',
+    `${n.positions.settled} positions are not ${n.positions.settled} bets. At a correlation of ${n.significance.estimate.rho}, the ${n.significance.night.contracts} contracts on one night are worth ${n.significance.night.effective.toFixed(1)}.`,
     `Our estimate of same-night correlation is ${o.same_night_corr.toFixed(2)}, but shuffled dates produce anything from ${o.same_night_null_lo.toFixed(2)} to ${o.same_night_null_hi.toFixed(2)}. The data cannot pin it down.`,
-    `At zero correlation the profit is ${n.risk.z_independent.toFixed(2)} standard deviations above a fair market. Drag the slider to 0.1 to show how quickly that falls.`,
+    `Read the three boxes left to right: z of ${n.significance.independent.z.toFixed(2)}, ${n.significance.estimate.z.toFixed(2)} and ${n.significance.bound.z.toFixed(2)}, a chance of luck of ${pct(n.significance.independent.p)}, ${pct(n.significance.estimate.p)} and ${pct(n.significance.bound.p)}.`,
+    'Chance of luck here is a one-sided normal tail: how often a fair market would pay at least this much.',
     'If asked why correlation might be low: favourites sit on both sides, safe seats of each party, primaries in both, ballot measures. That is a reason to expect it, not a measurement.',
+  ],
+  cluster: [
+    `Three numbers carry the slide: ${pct(n.significance.night.shrinkage)} of the sample disappears, luck is about 1 in ${Math.round(1 / n.significance.estimate.p)}, and one night is ${pct(n.risk.top_date_share, 0)} of the profit.`,
+    'The normal model assumes one correlation for every same-night pair. Real nights have regional and national components.',
+    `Resampling whole voting nights needs no such assumption: ${pct(n.significance.bootstrap_p, 0)} of redraws lose money.`,
+  ],
+  pvalue: [
+    `Quote ${n.significance.bootstrap_p.toFixed(2)}, the bootstrap figure. It is the share of redrawn accounts that end at or below zero.`,
+    `${n.significance.independent.p.toFixed(2)} assumes every contract is independent. ${n.significance.estimate.p.toFixed(2)} to ${n.significance.double.p.toFixed(2)} is the normal model with correlation at our estimate and at twice it.`,
+    'The hurdles differ: the normal figures are against a fair market that loses fees and costs, the bootstrap figure is against zero. Say so if asked.',
+    'None of these is below 0.05. The signal is consistent, not significant.',
   ],
   confidence: [
     `${n.risk.winning_dates} winning dates and ${n.risk.losing_dates} losing ones. ${longDate(n.risk.top_date)} is ${pct(n.risk.top_date_share, 0)} of the profit.`,
@@ -118,6 +130,21 @@ export const notes: Record<string, string[]> = {
   stressed: [
     'Stressed means slower fills, a smaller slice of each trade and 1.1 cents of extra cost per share.',
     'Every row stays positive.',
+  ],
+  mispricing: [
+    'These are explanations from research on betting markets, not findings of ours. Our data shows the bias, not its cause.',
+    'Lottery demand and partisan loyalty push longshots up, which is the same thing as favourites being cheap.',
+    `Lock-up is in our own data: the 2024 presidential contracts took about two months to pay.`,
+  ],
+  episodes: [
+    'Intrade 2012: one trader placed about a third of the money bet on Romney in the last two weeks and lost several million dollars. The motive is not known. Rothschild and Sethi call the evidence suggestive of manipulation.',
+    'PredictIt 2020: Trump contracts stayed between about 10 and 15 cents for weeks after the race was called.',
+    `2024: from our own quotes. ${o.safe_states_2024.map((r) => `${r.state} ${(r.price * 100).toFixed(1)}`).join(', ')} cents at the open, and all three favourites won.`,
+  ],
+  wave: [
+    'The left box is why results on one night can move together. The right box is a hypothesis about why that risk might be paid for.',
+    `Our measured same-night correlation is only ${o.same_night_corr.toFixed(2)} and cannot be told from zero, so do not overstate the wave.`,
+    `The 3 to 5 cent figure matches what we measured: ${(o.gap_mid.mean * 100).toFixed(1)} points overall.`,
   ],
   appendix: [
     'Both variants keep the roster, the side, the account and the settlement rule. Only the entry price rule changes.',

@@ -7,7 +7,7 @@ import unittest
 from hashlib import sha256
 
 from electionlab.exhibits import (annualized, group_bootstrap, intraclass, max_drawdown, ols, OUT,
-                                 quantile, sd_with_correlation, wilson)
+                                 quantile, sd_with_correlation, tail, wilson)
 from electionlab.inputs import ROOT
 
 
@@ -66,6 +66,12 @@ class StatisticsTests(unittest.TestCase):
         weighted = ols(xs + [9.0], [1 + 2 * x for x in xs] + [100.0], [1, 1, 1, 1, 0])
         self.assertAlmostEqual(weighted["beta"], 2)
         self.assertNotIn("se_beta", weighted)
+
+    def test_normal_tail_probability(self):
+        self.assertAlmostEqual(tail(0), 0.5)
+        self.assertAlmostEqual(tail(1.6448536269514722), 0.05, places=9)     # the usual one-sided bar
+        self.assertAlmostEqual(tail(1.0), 0.15865525393145707, places=12)
+        self.assertAlmostEqual(tail(-0.7) + tail(0.7), 1.0)
 
     def test_drawdown_and_annual_growth(self):
         fall, (peak, trough) = max_drawdown([100, 120, 90, 110, 130, 117])
@@ -165,6 +171,25 @@ class CommittedExhibitsTests(unittest.TestCase):
             self.assertAlmostEqual(at_open["both"]["net"] + at_open["both"]["cost"], at_open["both"]["contracts"], places=3)
             self.assertAlmostEqual(factor["index"]["margin"], at_open["favourite"]["margin"])
 
+    def test_chance_of_luck_follows_from_the_risk_model(self):
+        opening = self.data["opening"]
+        for entry in self.data["scenarios"].values():
+            risk, sig = entry["risk"], entry["significance"]
+            self.assertAlmostEqual(sig["independent"]["z"], risk["z_independent"], places=4)
+            self.assertEqual(sig["estimate"]["rho"], round(opening["same_night_corr"], 3))
+            self.assertAlmostEqual(sig["double"]["rho"], 2 * sig["estimate"]["rho"])
+            self.assertEqual(sig["bound"]["rho"], round(opening["same_night_null_hi"], 2))
+            for level in (sig[k] for k in ("independent", "estimate", "double", "bound")):
+                sd = sd_with_correlation(risk["own_variance"], risk["same_night_cross"], level["rho"])
+                self.assertAlmostEqual(level["sd"], sd, places=4)
+                self.assertAlmostEqual(level["z"], (risk["net"] - risk["null_mean"]) / sd, places=4)
+                self.assertAlmostEqual(level["p"], tail(level["z"]), places=5)
+            self.assertAlmostEqual(sig["bootstrap_p"], 1 - risk["boot_share_positive"], places=6)
+            night = sig["night"]
+            self.assertEqual(night["contracts"], opening["largest_nights"][0])
+            self.assertAlmostEqual(night["effective"], night["contracts"] / (1 + (night["contracts"] - 1) * sig["estimate"]["rho"]), places=4)
+            self.assertAlmostEqual(night["shrinkage"], 1 - night["effective"] / night["contracts"], places=5)
+
     def test_findings_stated_in_words_still_hold(self):
         """The chapters say these in prose, so a change in the data must fail here before it misleads there."""
         opening = self.data["opening"]
@@ -176,6 +201,10 @@ class CommittedExhibitsTests(unittest.TestCase):
         self.assertLess(opening["same_night_null_lo"], 0)
         self.assertLess(opening["same_night_corr"], opening["same_night_null_hi"])
         self.assertGreater(opening["same_night_null_share_above"], 0.05)
+        # "Safe 2024 states opened below 99 cents, and all three favourites won."
+        safe = opening["safe_states_2024"]
+        self.assertEqual([row["state"] for row in safe], ["TX", "FL", "CA"])
+        self.assertTrue(all(row["won"] and 0.9 < row["price"] < 0.99 for row in safe), safe)
         for entry in self.data["scenarios"].values():
             fills, risk = entry["fills"], entry["risk"]
             # "The money came from buying the favourite when it was marked down."
@@ -201,6 +230,13 @@ class CommittedExhibitsTests(unittest.TestCase):
             # "Many small wins, a few large losses."
             self.assertGreater(entry["performance"]["hit_rate"], 0.8)
             self.assertLess(entry["performance"]["payoff_ratio"], 0.5)
+            # "Independence is too optimistic", "the bootstrap is the anchor", "the shade sits above it".
+            sig = entry["significance"]
+            ladder = [sig["independent"]["p"], sig["bootstrap_p"], sig["estimate"]["p"], sig["double"]["p"], sig["bound"]["p"]]
+            self.assertEqual(ladder, sorted(ladder))
+            self.assertLess(sig["bound"]["p"], 0.25)
+            self.assertGreater(sig["independent"]["p"], 0.05)          # never "significant" at the usual bar
+            self.assertGreater(sig["night"]["shrinkage"], 0.85)
             # "A drawdown into June 2026", deeper than any single month shows.
             self.assertEqual(entry["performance"]["drawdown_trough"][:7], "2026-06")
             self.assertLess(entry["performance"]["max_drawdown"], entry["performance"]["worst_month"])
